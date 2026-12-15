@@ -13,6 +13,9 @@ Usage:
 
   # 2) Run live stereo audio + GCC-PHAT DoA + haptic feedback:
   .venv-train/bin/python hardware/serial_bridge.py --mic-spacing-cm 18
+
+  # 3) Hybrid mode: laptop mic / HUD detects horns -> buzzes ESP32-S3 motor over USB:
+  .venv-train/bin/python hardware/serial_bridge.py --haptics-only
 """
 
 import argparse
@@ -22,8 +25,11 @@ import json
 import struct
 import sys
 import time
+import urllib.request
+from collections import deque
 from typing import Optional
 
+import numpy as np
 import serial
 import websockets
 
@@ -145,6 +151,143 @@ async def run_bridge(
         ser.close()
 
 
+def _post_direction_sync(url: str, direction: str, confidence: float) -> None:
+    body = json.dumps({"direction": direction, "confidence": confidence}).encode("utf-8")
+    req = urllib.request.Request(
+        url, data=body, headers={"Content-Type": "application/json"}, method="POST"
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=0.5):
+            pass
+    except Exception:
+        pass
+
+
+async def run_haptics_listener(
+    port: str,
+    baud: int,
+    events_ws_url: str,
+    direction_api_url: str,
+    duration_ms: int = 450,
+    cooldown_s: float = 0.6,
+    right_gain: float = 2.15,
+):
+    print(f"Opening USB serial {port} @ {baud} baud for Hybrid Mode (ESP32-S3 L/R Direction + Haptics)...")
+    ser = serial.Serial(port, baud, timeout=0.02)
+    rx_buf = bytearray()
+    last_buzz = 0.0
+
+    # Rolling 1.2s RMS-energy tracker for Left (GPIO 4) vs Right (GPIO 5) red mics
+    history: deque[tuple[float, float, float]] = deque()
+    noise_l = 120.0
+    noise_r = 120.0
+    latest_l = 0.0
+    latest_r = 0.0
+    latest_dir = "unknown"
+    latest_conf = 0.0
+
+    print(f"Connecting to OSAI events stream: {events_ws_url}")
+    try:
+        async with websockets.connect(events_ws_url) as ws:
+            print(
+                "Hybrid Mode LIVE!\n"
+                "  • Laptop Mic (HUD http://127.0.0.1:5173) -> YAMNet AI horn detection\n"
+                "  • ESP32-S3 Red Mics (GPIO 4 & 5)         -> Left / Front / Right direction\n"
+                "  • ESP32-S3 Motor (GPIO 17)               -> Instant physical vibration alert\n"
+                "(Ctrl+C to stop)"
+            )
+
+            async def track_esp32_direction():
+                nonlocal noise_l, noise_r, latest_l, latest_r, latest_dir, latest_conf
+                last_post = 0.0
+                while True:
+                    payload = await asyncio.to_thread(read_next_packet, ser, rx_buf)
+                    now = time.monotonic()
+                    if payload:
+                        samples = np.frombuffer(payload, dtype="<i2").astype(np.float32)
+                        left_rms = float(np.sqrt(np.mean(np.square(samples[0::2]))))
+                        right_rms = float(np.sqrt(np.mean(np.square(samples[1::2]))))
+                        # Adapt slow noise floor only when quiet
+                        if left_rms < noise_l * 2.0:
+                            noise_l = 0.985 * noise_l + 0.015 * left_rms
+                        if right_rms < noise_r * 2.0:
+                            noise_r = 0.985 * noise_r + 0.015 * right_rms
+                        history.append((now, left_rms, right_rms))
+                        while history and (now - history[0][0]) > 1.2:
+                            history.popleft()
+                    else:
+                        await asyncio.sleep(0.005)
+
+                    if now - last_post >= 0.15 and history:
+                        last_post = now
+                        arr_l = np.array([x[1] for x in history], dtype=np.float32)
+                        arr_r = np.array([x[2] for x in history], dtype=np.float32)
+                        sig_l = float(np.percentile(arr_l, 90))
+                        sig_r = float(np.percentile(arr_r, 90))
+                        ex_l = max(0.0, sig_l - noise_l * 1.15)
+                        ex_r = max(0.0, sig_r - noise_r * 1.15)
+                        # Normalize by baseline + right_gain calibration to balance Left vs Right red mics
+                        snr_l = ex_l / max(noise_l, 20.0)
+                        snr_r = (ex_r / max(noise_r, 20.0)) * right_gain
+                        latest_l, latest_r = snr_l * 100.0, snr_r * 100.0
+
+                        if max(ex_l, ex_r) < 12.0 or max(snr_l, snr_r) < 0.15:
+                            cur_dir, cur_conf = "unknown", 0.0
+                        else:
+                            ratio = (snr_l + 0.05) / (snr_r + 0.05)
+                            if ratio > 1.35:
+                                cur_dir = "left"
+                                cur_conf = min(0.95, 0.65 + 0.15 * min(ratio - 1.35, 2.0))
+                            elif ratio < (1.0 / 1.35):
+                                cur_dir = "right"
+                                inv = (snr_r + 0.05) / (snr_l + 0.05)
+                                cur_conf = min(0.95, 0.65 + 0.15 * min(inv - 1.35, 2.0))
+                            else:
+                                cur_dir = "front"
+                                cur_conf = 0.78
+
+                        if cur_dir != "unknown":
+                            latest_dir, latest_conf = cur_dir, cur_conf
+                            await asyncio.to_thread(
+                                _post_direction_sync, direction_api_url, cur_dir, cur_conf
+                            )
+
+            async def listen_events():
+                nonlocal last_buzz
+                async for raw_msg in ws:
+                    try:
+                        msg = json.loads(raw_msg)
+                    except Exception:
+                        continue
+                    if msg.get("type") != "EVENT":
+                        continue
+                    evt = msg.get("event") or {}
+                    cls = evt.get("sound_class", "")
+                    if cls not in ("horn", "siren"):
+                        continue
+                    now = time.monotonic()
+                    if now - last_buzz < cooldown_s:
+                        continue
+                    last_buzz = now
+                    conf = float(evt.get("confidence", 0.0))
+                    direction = evt.get("direction", "unknown")
+                    cmd = f"H:255,255,{duration_ms}\n"
+                    ser.write(cmd.encode("ascii"))
+                    ser.flush()
+                    print(
+                        f"[BUZZ!] {cls.upper()} (conf={conf:.2f}, dir={direction.upper():7s}, "
+                        f"L={latest_l:6.0f}, R={latest_r:6.0f}) -> sent {cmd.strip()}"
+                    )
+
+            dir_task = asyncio.create_task(track_esp32_direction())
+            try:
+                await listen_events()
+            finally:
+                dir_task.cancel()
+    finally:
+        ser.close()
+
+
 def main():
     parser = argparse.ArgumentParser(description="OSAI ESP32-S3 USB Serial Bridge")
     parser.add_argument("--port", default=None, help="Serial port (default: auto-detect /dev/ttyACM0 or /dev/ttyUSB0)")
@@ -154,6 +297,8 @@ def main():
     parser.add_argument("--mic-spacing-cm", type=float, default=18.0, help="Distance between Left and Right mics in cm")
     parser.add_argument("--debug", action="store_true", help="Enable backend debug WAV saving")
     parser.add_argument("--test-haptics", action="store_true", help="Run quick Left/Right/Both vibration motor test and exit")
+    parser.add_argument("--haptics-only", "--hybrid", dest="hybrid", action="store_true", help="Hybrid mode: laptop mic runs YAMNet AI, ESP32-S3 red mics estimate L/F/R direction, and ESP32-S3 motor buzzes on horns")
+    parser.add_argument("--right-gain", type=float, default=2.15, help="Gain balance multiplier for Right red mic in hybrid mode (default: 2.15)")
     args = parser.parse_args()
 
     port = args.port or auto_detect_serial_port()
@@ -163,6 +308,15 @@ def main():
 
     if args.test_haptics:
         test_haptics(port, args.baud)
+        return
+
+    if args.hybrid:
+        events_ws_url = f"ws://{args.host}:{args.backend_port}/ws/events"
+        direction_api_url = f"http://{args.host}:{args.backend_port}/api/hardware/direction"
+        try:
+            asyncio.run(run_haptics_listener(port, args.baud, events_ws_url, direction_api_url, right_gain=args.right_gain))
+        except KeyboardInterrupt:
+            print("\nStopped hybrid bridge.")
         return
 
     ws_url = (

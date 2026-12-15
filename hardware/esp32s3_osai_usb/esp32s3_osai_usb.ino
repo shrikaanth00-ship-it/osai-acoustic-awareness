@@ -2,10 +2,10 @@
  * OSAI — ESP32-S3 USB Stereo Analog MEMS Capture + Directional Haptic Driver
  *
  * Hardware:
- *   - Left Analog MEMS Mic  -> GPIO 1 (ADC1_CHANNEL_0)
- *   - Right Analog MEMS Mic -> GPIO 2 (ADC1_CHANNEL_1)
- *   - Left Vibration Motor  -> GPIO 4 (via NPN transistor + 1k base resistor + flyback diode)
- *   - Right Vibration Motor -> GPIO 5 (via NPN transistor + 1k base resistor + flyback diode)
+ *   - Left Analog Mic       -> GPIO 4 (ADC1_CHANNEL_3)
+ *   - Right Analog Mic      -> GPIO 5 (ADC1_CHANNEL_4)
+ *   - Left Vibration Motor  -> GPIO 17 (via BC547 NPN transistor + resistor)
+ *   - Right Vibration Motor -> GPIO 18 (via BC547 NPN transistor + resistor)
  *
  * Arduino IDE Board Settings (ESP32 Arduino Core 3.x):
  *   - Board: "ESP32S3 Dev Module"
@@ -25,10 +25,10 @@
 #include "esp_adc/adc_continuous.h"
 
 // Pin definitions (ADC1 pins only)
-static constexpr adc_channel_t LEFT_MIC_CH  = ADC_CHANNEL_0; // GPIO 1 on ESP32-S3
-static constexpr adc_channel_t RIGHT_MIC_CH = ADC_CHANNEL_1; // GPIO 2 on ESP32-S3
-static constexpr int LEFT_MOTOR_PIN  = 4;
-static constexpr int RIGHT_MOTOR_PIN = 5;
+static constexpr adc_channel_t LEFT_MIC_CH  = ADC_CHANNEL_3; // GPIO 4 on ESP32-S3
+static constexpr adc_channel_t RIGHT_MIC_CH = ADC_CHANNEL_4; // GPIO 5 on ESP32-S3
+static constexpr int LEFT_MOTOR_PIN  = 17;
+static constexpr int RIGHT_MOTOR_PIN = 18;
 
 // Sampling configuration: 16 kHz per channel -> 32 kHz total DMA scan rate
 static constexpr uint32_t SAMPLE_RATE_PER_CH = 16000;
@@ -38,9 +38,9 @@ static constexpr size_t   ADC_DMA_READ_BYTES = STEREO_FRAME_BATCH * 2 * sizeof(a
 
 static adc_continuous_handle_t adc_handle = nullptr;
 
-// Fast 1st-order DC-blocking filter state (removes ~1.65V analog mic bias)
-static float dc_left  = 2048.0f;
-static float dc_right = 2048.0f;
+// Fast 1st-order DC-blocking filter state (removes resting analog mic bias)
+static float dc_left  = 90.0f;
+static float dc_right = 52.0f;
 static constexpr float DC_ALPHA = 0.002f;
 // Gain multiplier from 12-bit centered ADC (-2048..+2047) to int16 (-32768..+32767)
 static constexpr float ADC_TO_INT16_GAIN = 14.0f;

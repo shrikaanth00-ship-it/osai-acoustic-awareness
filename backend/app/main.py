@@ -121,6 +121,10 @@ async def websocket_audio_stream(
                     mono_pcm = np.clip(mono_f32 * 32767.0, -32768, 32767).astype("<i2").tobytes()
                 else:
                     mono_pcm = window
+                    hw_dir, hw_conf = event_manager.get_fresh_hardware_direction(max_age_s=1.5)
+                    if hw_dir != "unknown":
+                        direction = hw_dir
+                        direction_confidence = hw_conf
 
                 result = await event_manager.classify_and_record_audio(
                     audio_bytes=mono_pcm,

@@ -1,5 +1,6 @@
 import asyncio
 import json
+import time
 import uuid
 from datetime import datetime, timezone
 from typing import List, Optional, Set
@@ -47,6 +48,22 @@ class EventManager:
         self._active_connections: Set[WebSocket] = set()
         self._total_events_processed: int = 0
         self._lock = asyncio.Lock()
+        self._hw_direction: Optional[tuple[Direction, float, float]] = None
+
+    def update_hardware_direction(self, direction: Direction, confidence: float) -> None:
+        """Store the latest Left/Center/Right direction estimate from ESP32-S3 mics."""
+        self._hw_direction = (direction, float(confidence), time.monotonic())
+
+    def get_fresh_hardware_direction(
+        self, max_age_s: float = 1.5
+    ) -> tuple[Direction, Optional[float]]:
+        """Return latest hardware direction if updated within `max_age_s`, else unknown."""
+        if self._hw_direction is None:
+            return "unknown", None
+        direction, confidence, ts = self._hw_direction
+        if (time.monotonic() - ts) > max_age_s:
+            return "unknown", None
+        return direction, confidence
 
     async def connect_client(self, websocket: WebSocket):
         """Register a new WebSocket client and send initial snapshot."""

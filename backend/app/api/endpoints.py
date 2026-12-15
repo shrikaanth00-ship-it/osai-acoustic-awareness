@@ -18,6 +18,11 @@ class SimulationTriggerRequest(BaseModel):
     preset: str = "horn_front_left"
 
 
+class HardwareDirectionUpdate(BaseModel):
+    direction: Direction
+    confidence: float = 0.75
+
+
 @router.get("/health", status_code=status.HTTP_200_OK)
 async def get_health():
     """Healthcheck endpoint for orchestrators and local uptime checks."""
@@ -43,6 +48,13 @@ async def create_event(req: EventCreateRequest):
     Broadcasts the event to all connected WebSocket clients.
     """
     return await event_manager.create_event(req)
+
+
+@router.post("/hardware/direction", status_code=status.HTTP_200_OK)
+async def update_hardware_direction(req: HardwareDirectionUpdate):
+    """Receives live Left/Front/Right direction hints from the ESP32-S3 stereo mic bridge."""
+    event_manager.update_hardware_direction(req.direction, req.confidence)
+    return {"status": "ok", "direction": req.direction, "confidence": req.confidence}
 
 
 @router.post("/simulation/trigger", response_model=AcousticEvent)
