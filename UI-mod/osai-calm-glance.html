@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OSAI · Calm Glance</title>
+<style>
+:root{--ink:#0B0E13;--text:#EEF1F5;--muted:#AEB6C2;--line:#3A4250;--c:#5EEAD4;
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ink);color:var(--text)}
+#hud{position:relative;overflow:hidden;min-height:100vh;display:flex;flex-direction:column;
+  justify-content:space-between;padding:32px clamp(20px,5vw,56px)}
+#glow{position:absolute;width:75vmax;height:75vmax;border-radius:50%;pointer-events:none;
+  transform:translate(-50%,-50%);left:50%;top:50%;opacity:0;
+  background:radial-gradient(circle,var(--c) 0%,transparent 62%);
+  transition:left .9s cubic-bezier(.3,.8,.3,1),top .9s cubic-bezier(.3,.8,.3,1),opacity .6s}
+#glow.on{opacity:.55;animation:pulse 1.6s ease-in-out infinite}
+#glow.siren.on{animation-duration:.7s}
+@keyframes pulse{50%{opacity:.3}}
+header,section,footer{position:relative}
+header{display:flex;justify-content:space-between;font-size:18px;color:var(--muted)}
+#status::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;
+  background:var(--c);margin-right:10px;transition:background .4s}
+section{padding-left:clamp(0px,4vw,40px)}
+#where{margin:0;font-size:clamp(20px,2.6vw,30px);font-weight:600;color:var(--c);transition:color .4s}
+#word{margin:6px 0;font-size:clamp(72px,15vw,160px);line-height:1;font-weight:700;letter-spacing:-.02em}
+#how{margin:0;font-size:clamp(20px,2.6vw,30px);color:#D5DAE1;max-width:30ch}
+.swap{animation:swap .35s ease-out}
+@keyframes swap{from{opacity:0;transform:translateY(8px)}}
+#recent{list-style:none;margin:0 0 20px;padding:0;display:flex;flex-wrap:wrap;gap:12px;
+  font-size:17px;color:var(--muted);min-height:46px}
+#recent li{border:1px solid var(--line);border-radius:999px;padding:10px 20px}
+#demo{display:flex;flex-wrap:wrap;gap:10px;align-items:center;border-top:1px solid var(--line);
+  padding-top:18px;font-size:15px;color:var(--muted)}
+#demo button{min-height:44px;padding:0 18px;border-radius:12px;border:1px solid var(--line);
+  background:transparent;color:var(--text);font:inherit;cursor:pointer}
+#demo button:hover{border-color:var(--muted)}
+#demo button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#demo label{display:flex;gap:8px;align-items:center;min-height:44px;margin-left:auto;cursor:pointer}
+@media (prefers-reduced-motion:reduce){#glow,#glow.on{animation:none;transition:none}.swap{animation:none}}
+</style>
+</head>
+<body>
+<main id="hud">
+  <div id="glow" aria-hidden="true"></div>
+  <header><span id="status">Listening</span><span>OSAI · simulation</span></header>
+  <section aria-live="polite" aria-atomic="true">
+    <p id="where"></p>
+    <h1 id="word"></h1>
+    <p id="how"></p>
+  </section>
+  <footer>
+    <ul id="recent" aria-label="Earlier sounds"></ul>
+    <div id="demo">
+      <span>Try a sound:</span>
+      <button data-k="horn">Horn, behind left</button>
+      <button data-k="siren">Siren, ahead right</button>
+      <button data-k="unsure">Unsure sound</button>
+      <button data-k="quiet">All quiet</button>
+      <label><input type="checkbox" id="auto"> Play a demo loop</label>
+    </div>
+  </footer>
+</main>
+<script>
+const DIRS=["Ahead of you","Ahead, on the right","On your right","Behind you, on the right",
+  "Directly behind you","Behind you, on the left","On your left","Ahead, on the left"];
+const dirOf=a=>DIRS[Math.round(a/45)%8];
+const S={
+  horn:{label:"Horn",a:225,c:"#FFB547",how:"Close, and getting closer"},
+  siren:{label:"Siren",a:45,c:"#FF6B5E",how:"Far off, coming nearer",siren:1},
+  unsure:{label:"Loud sound",a:null,c:"#8FA3BF",how:"I heard something loud but can't tell what it was, or where from."},
+  quiet:{label:"All quiet",a:null,c:"#5EEAD4",how:"Nothing needs your attention."}
+};
+const $=id=>document.getElementById(id);
+let cur="quiet",t0=Date.now(),hist=[],fade=null,loop=null;
+
+function ago(t){const s=Math.floor((Date.now()-t)/1000);
+  return s<5?"just now":s<60?s+" s ago":Math.floor(s/60)+" min ago"}
+function renderRecent(){
+  $("recent").innerHTML="";
+  hist.slice(0,3).forEach(h=>{const li=document.createElement("li");
+    li.textContent=ago(h.t)+" · "+S[h.k].label+(S[h.k].a==null?"":" · "+dirOf(S[h.k].a).toLowerCase());
+    $("recent").appendChild(li)});
+}
+function show(k){
+  clearTimeout(fade);
+  if(cur!=="quiet")hist.unshift({k:cur,t:t0});
+  cur=k;t0=Date.now();
+  const s=S[k],g=$("glow");
+  document.documentElement.style.setProperty("--c",s.c);
+  $("where").textContent=s.a==null?(k==="quiet"?"Listening":"Direction unknown"):dirOf(s.a);
+  $("word").textContent=s.label;
+  $("how").textContent=s.how;
+  $("status").textContent=k==="quiet"?"Listening":"Sound detected";
+  ["where","word","how"].forEach(i=>{const e=$(i);e.classList.remove("swap");void e.offsetWidth;e.classList.add("swap")});
+  g.classList.toggle("siren",!!s.siren);
+  if(s.a==null){g.classList.remove("on")}
+  else{const r=s.a*Math.PI/180;
+    g.style.left=(50+Math.sin(r)*62)+"%";g.style.top=(50-Math.cos(r)*70)+"%";g.classList.add("on")}
+  if(k!=="quiet")fade=setTimeout(()=>show("quiet"),7000);
+  renderRecent();
+}
+document.querySelectorAll("#demo button").forEach(b=>b.onclick=()=>show(b.dataset.k));
+$("auto").onchange=e=>{
+  clearInterval(loop);
+  if(e.target.checked){const seq=["horn","quiet","siren","unsure","quiet"];let i=0;
+    show(seq[i++]);loop=setInterval(()=>show(seq[i++%seq.length]),5000)}
+};
+setInterval(renderRecent,1000);
+show("quiet");
+</script>
+</body>
+</html>

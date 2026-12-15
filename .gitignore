@@ -5,6 +5,7 @@
 __pycache__/
 *.py[cod]
 .venv/
+.venv-train/
 venv/
 .pytest_cache/
 
@@ -18,6 +19,9 @@ dist/
 !.env.example
 
 # Model weights and trained artifacts
+models_backup_*/
+models_exp*/
+models/osai_horn_yamnet_savedmodel/
 models/*.keras
 models/*.h5
 models/*.pt

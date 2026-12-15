@@ -1,0 +1,17 @@
+{
+  "model_name": "OSAI-YAMNet-Horn-Classifier",
+  "version": "2.0.0-exp2-candidate",
+  "preprocessing": {
+    "sample_rate": 16000,
+    "channels": 1,
+    "expected_duration_seconds": 1.0,
+    "expected_samples": 16000,
+    "max_norm_gain": 10.0,
+    "target_peak": 0.95
+  },
+  "decision_threshold": 0.07068738341331482,
+  "class_mapping": {
+    "0": "other",
+    "1": "horn"
+  }
+}

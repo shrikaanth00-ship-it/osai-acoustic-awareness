@@ -8,12 +8,18 @@ from fastapi import WebSocket
 from backend.app.schemas.event import (
     AcousticEvent,
     EventCreateRequest,
+    EventSource,
     SystemStatus,
     SoundClass,
     Direction,
     AlertState,
 )
-from backend.app.audio.classifier import BaseClassifier, PlaceholderClassifier
+from backend.app.audio.classifier import (
+    BaseClassifier,
+    PlaceholderClassifier,
+    YAMNetHornClassifier,
+    load_default_classifier,
+)
 from backend.app.audio.localization import BaseLocalization, PlaceholderLocalization
 from backend.app.adapters.input_adapter import (
     BaseInputAdapter,
@@ -32,7 +38,7 @@ class EventManager:
         input_adapter: Optional[BaseInputAdapter] = None,
         max_history: int = 100,
     ):
-        self.classifier: BaseClassifier = classifier or PlaceholderClassifier()
+        self.classifier: BaseClassifier = classifier or load_default_classifier()
         self.localization: BaseLocalization = localization or PlaceholderLocalization()
         self.input_adapter: BaseInputAdapter = input_adapter or SimulationAdapter()
         self.max_history = max_history
@@ -193,6 +199,72 @@ class EventManager:
             )
 
         return await self.create_event(req)
+
+    async def classify_and_record_audio(
+        self,
+        audio_bytes: bytes,
+        sample_rate: int = 16000,
+        source: EventSource = "audio_replay",
+        direction: Direction = "unknown",
+        direction_confidence: Optional[float] = None,
+        broadcast_non_horn: bool = True,
+        debug: Optional[bool] = None,
+        debug_label: Optional[str] = None,
+    ) -> dict:
+        """
+        Runs the active classifier on raw WAV or 16 kHz int16 PCM bytes,
+        records an AcousticEvent, and broadcasts it to connected HUD clients.
+        """
+        debug_info = None
+        if isinstance(self.classifier, YAMNetHornClassifier):
+            details = await asyncio.to_thread(
+                self.classifier.classify_with_details,
+                audio_bytes,
+                sample_rate,
+                debug,
+                debug_label,
+            )
+            sound_class: SoundClass = details["sound_class"]  # type: ignore[assignment]
+            confidence = float(details["confidence"])
+            horn_probability = float(details["horn_probability"])
+            threshold = float(details["threshold"])
+            debug_info = details.get("debug")
+        else:
+            sound_class, confidence = await asyncio.to_thread(
+                self.classifier.classify, audio_bytes
+            )
+            horn_probability = confidence if sound_class == "horn" else 0.0
+            threshold = 0.5
+
+        alert_state: AlertState = (
+            "active"
+            if sound_class in ("horn", "siren")
+            else ("uncertain" if sound_class == "unknown" else "cleared")
+        )
+
+        event = None
+        if sound_class in ("horn", "siren") or broadcast_non_horn:
+            req = EventCreateRequest(
+                sound_class=sound_class,
+                confidence=max(0.0, min(1.0, confidence)),
+                direction=direction,
+                direction_confidence=direction_confidence,
+                source=source,
+                alert_state=alert_state,
+            )
+            event = await self.create_event(req)
+
+        response = {
+            "sound_class": sound_class,
+            "confidence": confidence,
+            "horn_probability": horn_probability,
+            "threshold": threshold,
+            "classifier_model": self.classifier.name,
+            "event": event.model_dump() if event else None,
+        }
+        if debug_info is not None:
+            response["debug"] = debug_info
+        return response
 
 
 # Global singleton instance for application lifecycle

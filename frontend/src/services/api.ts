@@ -39,3 +39,36 @@ export async function triggerSimulationPreset(preset: string): Promise<AcousticE
   if (!res.ok) throw new Error(`Failed to trigger simulation: ${res.statusText}`);
   return res.json();
 }
+
+export interface AudioClassificationResponse {
+  sound_class: AcousticEvent['sound_class'];
+  confidence: number;
+  horn_probability: number;
+  threshold: number;
+  classifier_model: string;
+  event: AcousticEvent | null;
+}
+
+export async function classifyAudioFile(file: File): Promise<AudioClassificationResponse> {
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('source', 'audio_replay');
+  formData.append('direction', 'unknown');
+
+  const res = await fetch(`${API_BASE_URL}/api/audio/classify`, {
+    method: 'POST',
+    body: formData,
+  });
+  if (!res.ok) {
+    const detail = await res.text().catch(() => res.statusText);
+    throw new Error(`Audio classification failed: ${detail}`);
+  }
+  return res.json();
+}
+
+export function getAudioStreamWsUrl(sampleRate: number = 16000): string {
+  const wsBase = import.meta.env.VITE_WS_URL
+    ? import.meta.env.VITE_WS_URL.replace(/\/ws\/events\/?$/, '')
+    : API_BASE_URL.replace(/^http/, 'ws');
+  return `${wsBase}/ws/audio?sample_rate=${sampleRate}&broadcast_all=false`;
+}

@@ -4,13 +4,16 @@ import { wsClient } from './services/websocket';
 import { fetchSystemStatus, fetchEvents, triggerSimulationPreset } from './services/api';
 import { clientMockService } from './services/mockService';
 import { RadarHUD } from './components/RadarHUD';
+import { RoadSceneHUD } from './components/RoadSceneHUD';
 import { ActiveAlertCard } from './components/ActiveAlertCard';
 import { EventHistory } from './components/EventHistory';
 import { DiagnosticsPanel } from './components/DiagnosticsPanel';
 import { SimulationControls } from './components/SimulationControls';
+import { LiveAudioPanel } from './components/LiveAudioPanel';
 import { Radio, Shield, Eye } from 'lucide-react';
 
 export const App: React.FC = () => {
+  const [hudView, setHudView] = useState<'road' | 'radar'>('road');
   const [currentEvent, setCurrentEvent] = useState<AcousticEvent | null>(null);
   const [events, setEvents] = useState<AcousticEvent[]>([]);
   const [systemStatus, setSystemStatus] = useState<SystemStatus | null>(null);
@@ -177,8 +180,52 @@ export const App: React.FC = () => {
           </div>
         </div>
 
-        {/* Live Stream Connectivity Pill */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+        {/* View Switcher & Live Stream Connectivity Pill */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
+          {/* HUD View Mode Switcher */}
+          <div
+            style={{
+              display: 'flex',
+              background: 'rgba(255, 255, 255, 0.05)',
+              borderRadius: '10px',
+              padding: '3px',
+              border: '1px solid rgba(255, 255, 255, 0.1)',
+            }}
+          >
+            <button
+              onClick={() => setHudView('road')}
+              style={{
+                padding: '6px 14px',
+                borderRadius: '8px',
+                border: 'none',
+                background: hudView === 'road' ? 'var(--accent-cyan)' : 'transparent',
+                color: hudView === 'road' ? '#0b0f19' : 'var(--text-muted)',
+                fontWeight: 700,
+                fontSize: '0.8rem',
+                cursor: 'pointer',
+                transition: 'all 0.2s',
+              }}
+            >
+              🛣️ Road Scene HUD
+            </button>
+            <button
+              onClick={() => setHudView('radar')}
+              style={{
+                padding: '6px 14px',
+                borderRadius: '8px',
+                border: 'none',
+                background: hudView === 'radar' ? 'var(--accent-cyan)' : 'transparent',
+                color: hudView === 'radar' ? '#0b0f19' : 'var(--text-muted)',
+                fontWeight: 700,
+                fontSize: '0.8rem',
+                cursor: 'pointer',
+                transition: 'all 0.2s',
+              }}
+            >
+              🧭 360° Radar HUD
+            </button>
+          </div>
+
           <div
             style={{
               display: 'flex',
@@ -206,36 +253,53 @@ export const App: React.FC = () => {
         </div>
       </header>
 
-      {/* Main Monitoring Grid */}
-      <main style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))', gap: '20px', alignItems: 'start' }}>
-        {/* Left Column: 360-Degree Acoustic Radar */}
-        <section className="glass-panel" style={{ padding: '24px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-          <div style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-            <h2 style={{ fontSize: '1.1rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Shield size={18} color="var(--accent-cyan)" /> 360° Directional Acoustic Radar
-            </h2>
-            <span className="badge badge-sim">8-SECTOR HUD</span>
-          </div>
-
-          <RadarHUD
-            currentDirection={currentEvent?.direction ?? 'unknown'}
-            soundClass={currentEvent?.sound_class ?? 'unknown'}
-            alertState={currentEvent?.alert_state ?? 'uncertain'}
-            directionConfidence={currentEvent?.direction_confidence ?? null}
-            onSelectDirection={handleSelectRadarDirection}
-          />
-
-          <div style={{ marginTop: '16px', padding: '10px 14px', background: 'rgba(0,0,0,0.3)', borderRadius: '6px', fontSize: '0.72rem', color: 'var(--text-subtle)', textAlign: 'center', width: '100%' }}>
-            Tip: Click any directional sector on the radar compass to preview directional positioning.
-          </div>
-        </section>
-
-        {/* Right Column: Active Alert Card & Simulation Controls */}
+      {/* Main Monitoring Section */}
+      {hudView === 'road' ? (
         <section style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-          <ActiveAlertCard event={currentEvent} />
-          <SimulationControls onTriggerPreset={handleTriggerPreset} isLoading={isLoading} />
+          <RoadSceneHUD
+            currentEvent={currentEvent}
+            onTriggerPreset={handleTriggerPreset}
+            isBackendConnected={isBackendConnected}
+          />
         </section>
-      </main>
+      ) : (
+        <main style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))', gap: '20px', alignItems: 'start' }}>
+          {/* Left Column: 360-Degree Acoustic Radar */}
+          <section className="glass-panel" style={{ padding: '24px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+            <div style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+              <h2 style={{ fontSize: '1.1rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Shield size={18} color="var(--accent-cyan)" /> 360° Directional Acoustic Radar
+              </h2>
+              <span className="badge badge-sim">8-SECTOR HUD</span>
+            </div>
+
+            <RadarHUD
+              currentDirection={currentEvent?.direction ?? 'unknown'}
+              soundClass={currentEvent?.sound_class ?? 'unknown'}
+              alertState={currentEvent?.alert_state ?? 'uncertain'}
+              directionConfidence={currentEvent?.direction_confidence ?? null}
+              onSelectDirection={handleSelectRadarDirection}
+            />
+
+            <div style={{ marginTop: '16px', padding: '10px 14px', background: 'rgba(0,0,0,0.3)', borderRadius: '6px', fontSize: '0.72rem', color: 'var(--text-subtle)', textAlign: 'center', width: '100%' }}>
+              Tip: Click any directional sector on the radar compass to preview directional positioning.
+            </div>
+          </section>
+
+          {/* Right Column: Active Alert Card & Simulation Controls */}
+          <section style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+            <ActiveAlertCard event={currentEvent} />
+            <SimulationControls onTriggerPreset={handleTriggerPreset} isLoading={isLoading} />
+          </section>
+        </main>
+      )}
+
+      {/* Live AI Audio Inference Panel (Mic Stream + WAV Upload) */}
+      <LiveAudioPanel
+        isBackendConnected={isBackendConnected}
+        classifierAvailable={Boolean(systemStatus?.classifier_available)}
+        classifierModel={systemStatus?.classifier_model}
+      />
 
       {/* Bottom Section: Diagnostics & Event History */}
       <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(450px, 1fr))', gap: '20px' }}>

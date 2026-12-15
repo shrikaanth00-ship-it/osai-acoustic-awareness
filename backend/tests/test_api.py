@@ -1,3 +1,4 @@
+from pathlib import Path
 import pytest
 from httpx import ASGITransport, AsyncClient
 from backend.app.main import app
@@ -22,7 +23,7 @@ async def test_status_endpoint():
         assert data["status"] == "operational"
         assert "classifier_available" in data
         assert "localization_available" in data
-        assert data["classifier_available"] is False  # Truthful placeholder
+        assert isinstance(data["classifier_available"], bool)
 
 
 @pytest.mark.asyncio
@@ -64,3 +65,29 @@ async def test_simulation_trigger():
         assert data["sound_class"] == "horn"
         assert data["direction"] == "front_left"
         assert data["source"] == "simulation"
+
+
+@pytest.mark.asyncio
+async def test_classify_audio_endpoint():
+    horn_wav = Path("HornBase - A Car Horns Dataset/Dataset/C_10_A_L.wav")
+    if not horn_wav.exists():
+        pytest.skip("HornBase dataset not present locally")
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        status_res = await client.get("/api/status")
+        if not status_res.json()["classifier_available"]:
+            pytest.skip("Trained YAMNet classifier not loaded in this Python env")
+
+        with horn_wav.open("rb") as f:
+            res = await client.post(
+                "/api/audio/classify",
+                files={"file": ("C_10_A_L.wav", f, "audio/wav")},
+                data={"source": "audio_replay"},
+            )
+        assert res.status_code == 200
+        body = res.json()
+        assert body["sound_class"] == "horn"
+        assert body["horn_probability"] >= body["threshold"]
+        assert body["event"]["sound_class"] == "horn"
+        assert body["event"]["alert_state"] == "active"

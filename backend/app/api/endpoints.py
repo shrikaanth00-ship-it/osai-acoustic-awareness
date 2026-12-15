@@ -1,10 +1,12 @@
 from typing import List, Optional
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile, status
 from pydantic import BaseModel
 
 from backend.app.schemas.event import (
     AcousticEvent,
+    Direction,
     EventCreateRequest,
+    EventSource,
     SystemStatus,
 )
 from backend.app.core.event_manager import event_manager
@@ -56,3 +58,40 @@ async def trigger_simulation(req: SimulationTriggerRequest):
       - unknown_direction
     """
     return await event_manager.trigger_simulation_preset(req.preset)
+
+
+@router.post("/audio/classify")
+async def classify_audio_clip(
+    file: UploadFile = File(...),
+    source: EventSource = Form("audio_replay"),
+    direction: Direction = Form("unknown"),
+    direction_confidence: Optional[float] = Form(None),
+    debug: Optional[bool] = Query(None),
+    debug_label: Optional[str] = Query(None),
+):
+    """
+    Classifies an uploaded WAV (or 16 kHz mono int16 PCM) audio clip using the
+    loaded YAMNet horn classifier and broadcasts the resulting event to the HUD.
+    """
+    if not event_manager.classifier.is_available:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Trained audio classifier is not loaded.",
+        )
+
+    audio_bytes = await file.read()
+    if not audio_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Uploaded audio file is empty.",
+        )
+
+    return await event_manager.classify_and_record_audio(
+        audio_bytes=audio_bytes,
+        source=source,
+        direction=direction,
+        direction_confidence=direction_confidence,
+        broadcast_non_horn=True,
+        debug=debug,
+        debug_label=debug_label,
+    )
