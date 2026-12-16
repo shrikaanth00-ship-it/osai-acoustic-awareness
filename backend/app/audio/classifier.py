@@ -94,6 +94,7 @@ class YAMNetHornClassifier(BaseClassifier):
             if threshold is not None
             else float(self.metadata.get("decision_threshold", 0.5))
         )
+        self.default_threshold: float = self.threshold
         self._model = tf.saved_model.load(str(self.model_dir))
         self._infer = self._model.signatures.get("serving_default")
         self._model_name = self.metadata.get("model_name", "OSAI-YAMNet-Horn-Classifier")
@@ -113,6 +114,11 @@ class YAMNetHornClassifier(BaseClassifier):
     @property
     def is_available(self) -> bool:
         return self._model is not None
+
+    def set_threshold(self, value: float) -> float:
+        """Update runtime detection threshold in memory (does not modify model files on disk)."""
+        self.threshold = max(0.01, min(0.99, float(value)))
+        return self.threshold
 
     def _preprocess_waveform(self, waveform, sample_rate: int = TARGET_SAMPLE_RATE):
         return preprocess_waveform(waveform, sample_rate=sample_rate)

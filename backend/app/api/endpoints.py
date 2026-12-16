@@ -1,6 +1,6 @@
 from typing import List, Optional
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from backend.app.schemas.event import (
     AcousticEvent,
@@ -21,6 +21,10 @@ class SimulationTriggerRequest(BaseModel):
 class HardwareDirectionUpdate(BaseModel):
     direction: Direction
     confidence: float = 0.75
+
+
+class ThresholdUpdateRequest(BaseModel):
+    threshold: float = Field(..., ge=0.01, le=0.99)
 
 
 @router.get("/health", status_code=status.HTTP_200_OK)
@@ -55,6 +59,24 @@ async def update_hardware_direction(req: HardwareDirectionUpdate):
     """Receives live Left/Front/Right direction hints from the ESP32-S3 stereo mic bridge."""
     event_manager.update_hardware_direction(req.direction, req.confidence)
     return {"status": "ok", "direction": req.direction, "confidence": req.confidence}
+
+
+@router.post("/classifier/threshold", status_code=status.HTTP_200_OK)
+async def update_classifier_threshold(req: ThresholdUpdateRequest):
+    """Adjusts the active horn classifier's runtime decision threshold in memory."""
+    if not event_manager.classifier.is_available:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Trained audio classifier is not loaded.",
+        )
+    try:
+        result = event_manager.set_classifier_threshold(req.threshold)
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+    return {"status": "ok", **result}
 
 
 @router.post("/simulation/trigger", response_model=AcousticEvent)

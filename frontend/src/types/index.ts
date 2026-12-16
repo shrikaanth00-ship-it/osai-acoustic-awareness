@@ -35,6 +35,8 @@ export interface SystemStatus {
   input_mode: EventSource;
   classifier_available: boolean;
   classifier_model: string;
+  classifier_threshold?: number | null;
+  classifier_default_threshold?: number | null;
   localization_available: boolean;
   localization_method: string;
   active_websocket_connections: number;

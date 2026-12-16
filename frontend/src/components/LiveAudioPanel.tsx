@@ -3,6 +3,7 @@ import { Mic, MicOff, Upload, Activity, AlertTriangle, CheckCircle2, Waves } fro
 import {
   classifyAudioFile,
   getAudioStreamWsUrl,
+  updateClassifierThreshold,
   type AudioClassificationResponse,
 } from '../services/api';
 
@@ -10,6 +11,8 @@ interface LiveAudioPanelProps {
   isBackendConnected: boolean;
   classifierAvailable: boolean;
   classifierModel?: string;
+  classifierThreshold?: number;
+  classifierDefaultThreshold?: number;
 }
 
 const TARGET_SAMPLE_RATE = 16000;
@@ -58,6 +61,8 @@ export const LiveAudioPanel: React.FC<LiveAudioPanelProps> = ({
   isBackendConnected,
   classifierAvailable,
   classifierModel,
+  classifierThreshold,
+  classifierDefaultThreshold,
 }) => {
   const [isListening, setIsListening] = useState(false);
   const [micLevel, setMicLevel] = useState(0);
@@ -65,6 +70,34 @@ export const LiveAudioPanel: React.FC<LiveAudioPanelProps> = ({
   const [lastSourceLabel, setLastSourceLabel] = useState<string>('');
   const [isUploading, setIsUploading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [threshold, setThreshold] = useState<number>(classifierThreshold ?? 0.0707);
+  const defaultThreshold = classifierDefaultThreshold ?? 0.0707;
+  const thresholdSyncTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (typeof classifierThreshold === 'number') {
+      setThreshold(classifierThreshold);
+    }
+  }, [classifierThreshold]);
+
+  const handleThresholdChange = (nextVal: number, immediate: boolean = false) => {
+    const clamped = Math.max(0.01, Math.min(0.95, nextVal));
+    setThreshold(clamped);
+    if (!isBackendConnected || !classifierAvailable) return;
+    if (thresholdSyncTimerRef.current) {
+      window.clearTimeout(thresholdSyncTimerRef.current);
+    }
+    const pushUpdate = () => {
+      updateClassifierThreshold(clamped).catch((err) => {
+        setErrorMsg(err instanceof Error ? err.message : 'Failed to update threshold.');
+      });
+    };
+    if (immediate) {
+      pushUpdate();
+    } else {
+      thresholdSyncTimerRef.current = window.setTimeout(pushUpdate, 120);
+    }
+  };
 
   const wsRef = useRef<WebSocket | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -252,7 +285,9 @@ export const LiveAudioPanel: React.FC<LiveAudioPanelProps> = ({
   };
 
   const hornPct = lastResult ? Math.round(lastResult.horn_probability * 100) : 0;
-  const thresholdPct = lastResult ? Math.round(lastResult.threshold * 100) : 20;
+  const thresholdPct = Math.round(threshold * 1000) / 10;
+  const defaultThresholdPct = Math.round(defaultThreshold * 1000) / 10;
+  const isCustomThreshold = Math.abs(threshold - defaultThreshold) > 0.004;
   const isHorn = lastResult?.sound_class === 'horn';
 
   return (
@@ -420,37 +455,60 @@ export const LiveAudioPanel: React.FC<LiveAudioPanelProps> = ({
             </span>
           </div>
 
+          {/* Interactive Horn Probability Bar + Draggable Threshold Slider */}
           <div
             style={{
               position: 'relative',
-              height: '12px',
-              borderRadius: '999px',
-              background: 'rgba(255, 255, 255, 0.08)',
-              overflow: 'hidden',
+              height: '22px',
+              display: 'flex',
+              alignItems: 'center',
             }}
           >
+            {/* Probability Track + Live Fill */}
             <div
               style={{
-                width: `${hornPct}%`,
-                height: '100%',
+                position: 'relative',
+                width: '100%',
+                height: '12px',
                 borderRadius: '999px',
-                background: isHorn
-                  ? 'linear-gradient(90deg, #f59e0b, #ff334b)'
-                  : 'linear-gradient(90deg, #0ea5e9, #10b981)',
-                transition: 'width 0.2s ease',
+                background: 'rgba(255, 255, 255, 0.08)',
+                overflow: 'hidden',
+                pointerEvents: 'none',
               }}
-            />
-            {/* Decision Threshold Marker */}
-            <div
-              title={`Alert Threshold (${thresholdPct}%)`}
+            >
+              <div
+                style={{
+                  width: `${hornPct}%`,
+                  height: '100%',
+                  borderRadius: '999px',
+                  background: isHorn
+                    ? 'linear-gradient(90deg, #f59e0b, #ff334b)'
+                    : 'linear-gradient(90deg, #0ea5e9, #10b981)',
+                  transition: 'width 0.2s ease',
+                }}
+              />
+            </div>
+
+            {/* Draggable Threshold Slider Overlaid Directly on the Probability Bar */}
+            <input
+              type="range"
+              min={1}
+              max={95}
+              step={1}
+              value={Math.round(threshold * 100)}
+              disabled={!isBackendConnected || !classifierAvailable}
+              aria-label="Horn detection threshold percentage"
+              title={`Drag to adjust horn detection threshold (${thresholdPct}%)`}
+              onChange={(e) => handleThresholdChange(Number(e.target.value) / 100)}
+              className="osai-threshold-slider"
               style={{
                 position: 'absolute',
-                left: `${thresholdPct}%`,
-                top: 0,
-                bottom: 0,
-                width: '2px',
-                background: '#fff',
-                opacity: 0.85,
+                inset: 0,
+                width: '100%',
+                height: '100%',
+                margin: 0,
+                background: 'transparent',
+                cursor: !isBackendConnected || !classifierAvailable ? 'not-allowed' : 'ew-resize',
               }}
             />
           </div>
@@ -459,15 +517,74 @@ export const LiveAudioPanel: React.FC<LiveAudioPanelProps> = ({
             style={{
               display: 'flex',
               justifyContent: 'space-between',
+              alignItems: 'center',
               marginTop: '6px',
               fontSize: '0.7rem',
               color: 'var(--text-subtle)',
               fontFamily: 'var(--font-mono)',
+              gap: '8px',
             }}
           >
-            <span>Threshold: {thresholdPct}%</span>
-            <span>{lastSourceLabel || 'No audio tested yet'}</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <span style={{ color: '#e2e8f0', fontWeight: 700 }}>
+                Threshold: {thresholdPct}%
+              </span>
+              {isCustomThreshold && (
+                <button
+                  type="button"
+                  onClick={() => handleThresholdChange(defaultThreshold, true)}
+                  style={{
+                    fontSize: '0.65rem',
+                    fontFamily: 'var(--font-mono)',
+                    padding: '2px 6px',
+                    borderRadius: '4px',
+                    border: '1px solid rgba(0, 240, 255, 0.35)',
+                    background: 'rgba(0, 240, 255, 0.1)',
+                    color: 'var(--accent-cyan)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  Reset ({defaultThresholdPct}%)
+                </button>
+              )}
+            </div>
+            <span>{lastSourceLabel || 'Drag slider to tune sensitivity'}</span>
           </div>
+          <style>{`
+            .osai-threshold-slider {
+              -webkit-appearance: none;
+              appearance: none;
+            }
+            .osai-threshold-slider::-webkit-slider-runnable-track {
+              background: transparent;
+              height: 12px;
+            }
+            .osai-threshold-slider::-webkit-slider-thumb {
+              -webkit-appearance: none;
+              appearance: none;
+              width: 10px;
+              height: 20px;
+              margin-top: -4px;
+              border-radius: 4px;
+              background: #ffffff;
+              border: 2px solid #0ea5e9;
+              box-shadow: 0 0 8px rgba(0, 240, 255, 0.75);
+              cursor: ew-resize;
+            }
+            .osai-threshold-slider::-moz-range-track {
+              background: transparent;
+              height: 12px;
+            }
+            .osai-threshold-slider::-moz-range-thumb {
+              width: 10px;
+              height: 20px;
+              border-radius: 4px;
+              background: #ffffff;
+              border: 2px solid #0ea5e9;
+              box-shadow: 0 0 8px rgba(0, 240, 255, 0.75);
+              cursor: ew-resize;
+            }
+          `}</style>
         </div>
 
         {/* Live Mic Input Level & Verdict Pill */}

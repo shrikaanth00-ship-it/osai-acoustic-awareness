@@ -184,6 +184,8 @@ export const App: React.FC = () => {
         isBackendConnected={isBackendConnected}
         classifierAvailable={Boolean(systemStatus?.classifier_available)}
         classifierModel={systemStatus?.classifier_model}
+        classifierThreshold={systemStatus?.classifier_threshold ?? undefined}
+        classifierDefaultThreshold={systemStatus?.classifier_default_threshold ?? undefined}
       />
 
       {/* Recent Event History */}

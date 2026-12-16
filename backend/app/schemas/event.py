@@ -85,6 +85,8 @@ class SystemStatus(BaseModel):
     input_mode: EventSource
     classifier_available: bool
     classifier_model: str
+    classifier_threshold: Optional[float] = None
+    classifier_default_threshold: Optional[float] = None
     localization_available: bool
     localization_method: str
     active_websocket_connections: int

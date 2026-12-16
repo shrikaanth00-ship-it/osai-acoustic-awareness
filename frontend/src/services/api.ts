@@ -66,6 +66,21 @@ export async function classifyAudioFile(file: File): Promise<AudioClassification
   return res.json();
 }
 
+export async function updateClassifierThreshold(
+  threshold: number
+): Promise<{ status: string; threshold: number; default_threshold: number }> {
+  const res = await fetch(`${API_BASE_URL}/api/classifier/threshold`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ threshold }),
+  });
+  if (!res.ok) {
+    const detail = await res.text().catch(() => res.statusText);
+    throw new Error(`Failed to update threshold: ${detail}`);
+  }
+  return res.json();
+}
+
 export function getAudioStreamWsUrl(sampleRate: number = 16000): string {
   const wsBase = import.meta.env.VITE_WS_URL
     ? import.meta.env.VITE_WS_URL.replace(/\/ws\/events\/?$/, '')

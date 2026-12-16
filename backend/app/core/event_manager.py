@@ -148,18 +148,31 @@ class EventManager:
 
     def get_system_status(self) -> SystemStatus:
         """Return truthful current system diagnostics and availability."""
+        is_yamnet = isinstance(self.classifier, YAMNetHornClassifier)
         return SystemStatus(
             status="operational",
             backend_version="0.1.0-prototype",
             input_mode=self.input_adapter.source_type,
             classifier_available=self.classifier.is_available,
             classifier_model=self.classifier.name,
+            classifier_threshold=self.classifier.threshold if is_yamnet else None,
+            classifier_default_threshold=self.classifier.default_threshold if is_yamnet else None,
             localization_available=self.localization.is_available,
             localization_method=self.localization.method_name,
             active_websocket_connections=len(self._active_connections),
             total_events_processed=self._total_events_processed,
             hardware_connected=self._hardware_connected,
         )
+
+    def set_classifier_threshold(self, threshold: float) -> dict:
+        """Update the active classifier's runtime decision threshold in memory."""
+        if not isinstance(self.classifier, YAMNetHornClassifier):
+            raise RuntimeError("Active classifier does not support runtime threshold adjustment.")
+        updated = self.classifier.set_threshold(threshold)
+        return {
+            "threshold": updated,
+            "default_threshold": self.classifier.default_threshold,
+        }
 
     async def trigger_simulation_preset(self, preset: str) -> AcousticEvent:
         """
