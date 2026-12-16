@@ -313,6 +313,43 @@ async def run_haptics_listener(
             pass
 
 
+async def run_hybrid_forever(
+    explicit_port: Optional[str],
+    baud: int,
+    events_ws_url: str,
+    direction_api_url: str,
+    hardware_ws_url: str,
+    right_gain: float = 2.15,
+):
+    print("Hybrid Auto-Reconnect Bridge started (Ctrl+C to stop)...")
+    waiting_logged = False
+    while True:
+        port = explicit_port or auto_detect_serial_port()
+        if not port:
+            if not waiting_logged:
+                print("Waiting for ESP32-S3 USB connection (/dev/ttyACM* or /dev/ttyUSB*)...")
+                waiting_logged = True
+            await asyncio.sleep(1.0)
+            continue
+
+        waiting_logged = False
+        try:
+            await run_haptics_listener(
+                port,
+                baud,
+                events_ws_url,
+                direction_api_url,
+                hardware_ws_url,
+                right_gain=right_gain,
+            )
+        except (serial.SerialException, OSError) as exc:
+            print(f"ESP32-S3 serial error ({exc}) — will auto-reconnect when plugged back in...")
+        except Exception as exc:
+            print(f"Bridge connection interrupted ({exc}) — retrying in 1.5s...")
+
+        await asyncio.sleep(1.2)
+
+
 def main():
     parser = argparse.ArgumentParser(description="OSAI ESP32-S3 USB Serial Bridge")
     parser.add_argument("--port", default=None, help="Serial port (default: auto-detect /dev/ttyACM0 or /dev/ttyUSB0)")
@@ -326,23 +363,14 @@ def main():
     parser.add_argument("--right-gain", type=float, default=2.15, help="Gain balance multiplier for Right red mic in hybrid mode (default: 2.15)")
     args = parser.parse_args()
 
-    port = args.port or auto_detect_serial_port()
-    if not port:
-        print("Error: No /dev/ttyACM* or /dev/ttyUSB* device found. Plug in your ESP32-S3 or pass --port.", file=sys.stderr)
-        sys.exit(1)
-
-    if args.test_haptics:
-        test_haptics(port, args.baud)
-        return
-
     if args.hybrid:
         events_ws_url = f"ws://{args.host}:{args.backend_port}/ws/events"
         hardware_ws_url = f"ws://{args.host}:{args.backend_port}/ws/hardware"
         direction_api_url = f"http://{args.host}:{args.backend_port}/api/hardware/direction"
         try:
             asyncio.run(
-                run_haptics_listener(
-                    port,
+                run_hybrid_forever(
+                    args.port,
                     args.baud,
                     events_ws_url,
                     direction_api_url,
@@ -352,6 +380,15 @@ def main():
             )
         except KeyboardInterrupt:
             print("\nStopped hybrid bridge.")
+        return
+
+    port = args.port or auto_detect_serial_port()
+    if not port:
+        print("Error: No /dev/ttyACM* or /dev/ttyUSB* device found. Plug in your ESP32-S3 or pass --port.", file=sys.stderr)
+        sys.exit(1)
+
+    if args.test_haptics:
+        test_haptics(port, args.baud)
         return
 
     ws_url = (
