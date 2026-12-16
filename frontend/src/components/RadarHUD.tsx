@@ -7,26 +7,48 @@ interface RadarHUDProps {
   soundClass: SoundClass;
   alertState: AlertState;
   directionConfidence: number | null;
-  onSelectDirection?: (dir: Direction) => void;
 }
 
-interface SectorConfig {
-  key: Direction;
+type HardwareSector = 'left' | 'front' | 'right';
+
+function toHardwareSector(dir: Direction): HardwareSector | 'unknown' {
+  if (dir === 'left' || dir === 'front_left') return 'left';
+  if (dir === 'right' || dir === 'front_right') return 'right';
+  if (dir === 'front') return 'front';
+  return 'unknown';
+}
+
+const SECTORS: {
+  key: HardwareSector;
   label: string;
-  angle: number; // In degrees, 0 = Front/North
-  x: number;
-  y: number;
-}
-
-const SECTORS: SectorConfig[] = [
-  { key: 'front', label: 'FRONT', angle: 0, x: 150, y: 35 },
-  { key: 'front_right', label: 'FR. RIGHT', angle: 45, x: 235, y: 65 },
-  { key: 'right', label: 'RIGHT', angle: 90, x: 265, y: 150 },
-  { key: 'rear_right', label: 'RR. RIGHT', angle: 135, x: 235, y: 235 },
-  { key: 'rear', label: 'REAR', angle: 180, x: 150, y: 265 },
-  { key: 'rear_left', label: 'RR. LEFT', angle: 225, x: 65, y: 235 },
-  { key: 'left', label: 'LEFT', angle: 270, x: 35, y: 150 },
-  { key: 'front_left', label: 'FR. LEFT', angle: 315, x: 65, y: 65 },
+  arcPath: string;
+  labelX: number;
+  labelY: number;
+}[] = [
+  {
+    key: 'left',
+    label: 'LEFT',
+    // 180° to 120° wedge (center 160, 175, outer R=135, inner R=52)
+    arcPath: 'M 25 175 A 135 135 0 0 1 92.5 58.1 L 134 130 A 52 52 0 0 0 108 175 Z',
+    labelX: 74,
+    labelY: 126,
+  },
+  {
+    key: 'front',
+    label: 'FRONT',
+    // 120° to 60° wedge
+    arcPath: 'M 92.5 58.1 A 135 135 0 0 1 227.5 58.1 L 186 130 A 52 52 0 0 0 134 130 Z',
+    labelX: 160,
+    labelY: 78,
+  },
+  {
+    key: 'right',
+    label: 'RIGHT',
+    // 60° to 0° wedge
+    arcPath: 'M 227.5 58.1 A 135 135 0 0 1 295 175 L 212 175 A 52 52 0 0 0 186 130 Z',
+    labelX: 246,
+    labelY: 126,
+  },
 ];
 
 export const RadarHUD: React.FC<RadarHUDProps> = ({
@@ -34,179 +56,142 @@ export const RadarHUD: React.FC<RadarHUDProps> = ({
   soundClass,
   alertState,
   directionConfidence,
-  onSelectDirection,
 }) => {
-  const isHornOrSiren = soundClass === 'horn' || soundClass === 'siren';
-  const isAlertActive = alertState === 'active' && isHornOrSiren;
-  const isUncertain = alertState === 'uncertain' || soundClass === 'unknown';
+  const sector = toHardwareSector(currentDirection);
+  const isHorn = soundClass === 'horn';
+  const isAlertActive = alertState === 'active' && isHorn;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-      <div style={{ position: 'relative', width: 300, height: 300 }}>
-        {/* SVG Radar Compass & Rings */}
-        <svg
-          width="300"
-          height="300"
-          viewBox="0 0 300 300"
-          style={{ overflow: 'visible' }}
-          role="img"
-          aria-label="360 degree acoustic direction radar"
-        >
-          <defs>
-            <radialGradient id="radarGridGrad" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor="#00f0ff" stopOpacity="0.08" />
-              <stop offset="70%" stopColor="#00f0ff" stopOpacity="0.02" />
-              <stop offset="100%" stopColor="#000000" stopOpacity="0.4" />
-            </radialGradient>
-            <linearGradient id="sweepGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#00f0ff" stopOpacity="0.3" />
-              <stop offset="100%" stopColor="#00f0ff" stopOpacity="0" />
-            </linearGradient>
-          </defs>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%' }}>
+      <svg
+        width="320"
+        height="210"
+        viewBox="0 0 320 210"
+        style={{ overflow: 'visible', maxWidth: '100%' }}
+        role="img"
+        aria-label="180 degree Left Front Right directional radar"
+      >
+        <defs>
+          <radialGradient id="semiGridGrad" cx="50%" cy="88%" r="75%">
+            <stop offset="0%" stopColor="#00f0ff" stopOpacity="0.12" />
+            <stop offset="75%" stopColor="#00f0ff" stopOpacity="0.03" />
+            <stop offset="100%" stopColor="#000000" stopOpacity="0.35" />
+          </radialGradient>
+        </defs>
 
-          {/* Background Concentric Radar Rings */}
-          <circle cx="150" cy="150" r="140" fill="url(#radarGridGrad)" stroke="rgba(0, 240, 255, 0.25)" strokeWidth="1.5" />
-          <circle cx="150" cy="150" r="100" fill="none" stroke="rgba(0, 240, 255, 0.15)" strokeWidth="1" strokeDasharray="4 4" />
-          <circle cx="150" cy="150" r="60" fill="none" stroke="rgba(0, 240, 255, 0.2)" strokeWidth="1" />
+        {/* Semi-circular background rings */}
+        <path
+          d="M 25 175 A 135 135 0 0 1 295 175 Z"
+          fill="url(#semiGridGrad)"
+          stroke="rgba(0, 240, 255, 0.25)"
+          strokeWidth="1.5"
+        />
+        <path
+          d="M 65 175 A 95 95 0 0 1 255 175"
+          fill="none"
+          stroke="rgba(0, 240, 255, 0.14)"
+          strokeWidth="1"
+          strokeDasharray="4 4"
+        />
 
-          {/* Crosshairs */}
-          <line x1="150" y1="10" x2="150" y2="290" stroke="rgba(0, 240, 255, 0.12)" strokeWidth="1" />
-          <line x1="10" y1="150" x2="290" y2="150" stroke="rgba(0, 240, 255, 0.12)" strokeWidth="1" />
-          <line x1="50" y1="50" x2="250" y2="250" stroke="rgba(0, 240, 255, 0.08)" strokeWidth="1" strokeDasharray="2 4" />
-          <line x1="50" y1="250" x2="250" y2="50" stroke="rgba(0, 240, 255, 0.08)" strokeWidth="1" strokeDasharray="2 4" />
-
-          {/* Rotating Radar Sweep Scanner */}
-          <g style={{ transformOrigin: '150px 150px', animation: 'radar-sweep 5s linear infinite' }}>
-            <line x1="150" y1="150" x2="150" y2="10" stroke="#00f0ff" strokeWidth="1.5" strokeOpacity="0.8" />
-            <path
-              d="M 150 150 L 150 10 A 140 140 0 0 1 248 52 Z"
-              fill="url(#sweepGrad)"
-            />
-          </g>
-
-          {/* Sector Highlight Arcs / Targets */}
-          {SECTORS.map((sec) => {
-            const isActive = currentDirection === sec.key;
-            let fillColor = 'rgba(255, 255, 255, 0.03)';
-            let strokeColor = 'rgba(255, 255, 255, 0.1)';
-
-            if (isActive) {
-              if (isAlertActive) {
-                fillColor = 'rgba(255, 51, 75, 0.35)';
-                strokeColor = '#ff334b';
-              } else if (isUncertain) {
-                fillColor = 'rgba(245, 158, 11, 0.35)';
-                strokeColor = '#f59e0b';
-              } else {
-                fillColor = 'rgba(0, 240, 255, 0.3)';
-                strokeColor = '#00f0ff';
-              }
-            }
-
-            return (
-              <g
-                key={sec.key}
-                onClick={() => onSelectDirection && onSelectDirection(sec.key)}
-                style={{ cursor: onSelectDirection ? 'pointer' : 'default' }}
-              >
-                {/* Sector Target Wedge Circle */}
-                <circle
-                  cx={sec.x}
-                  cy={sec.y}
-                  r={isActive ? 20 : 14}
-                  fill={fillColor}
-                  stroke={strokeColor}
-                  strokeWidth={isActive ? 2.5 : 1}
-                  className={isActive && isAlertActive ? 'radar-sector-active' : isActive && isUncertain ? 'radar-sector-amber' : ''}
-                  style={{ transition: 'all 0.3s ease' }}
-                />
-                {isActive && (
-                  <circle
-                    cx={sec.x}
-                    cy={sec.y}
-                    r={26}
-                    fill="none"
-                    stroke={strokeColor}
-                    strokeWidth="1.5"
-                    strokeDasharray="3 3"
-                    style={{ animation: 'radar-sweep 6s linear infinite', transformOrigin: `${sec.x}px ${sec.y}px` }}
-                  />
-                )}
-              </g>
-            );
-          })}
-
-          {/* Center Vehicle Icon */}
-          <g transform="translate(135, 130)">
-            <rect
-              x="0"
-              y="0"
-              width="30"
-              height="44"
-              rx="8"
-              fill="#161b22"
-              stroke={isAlertActive ? '#ff334b' : '#00f0ff'}
-              strokeWidth="2"
-            />
-            {/* Windshield */}
-            <path d="M 5 12 L 25 12 L 22 22 L 8 22 Z" fill={isAlertActive ? 'rgba(255,51,75,0.4)' : 'rgba(0,240,255,0.3)'} />
-            {/* Front Headlights */}
-            <circle cx="5" cy="4" r="2" fill="#fff" opacity="0.9" />
-            <circle cx="25" cy="4" r="2" fill="#fff" opacity="0.9" />
-            {/* Rear Lights */}
-            <circle cx="5" cy="40" r="2" fill="#ff334b" opacity="0.9" />
-            <circle cx="25" cy="40" r="2" fill="#ff334b" opacity="0.9" />
-          </g>
-        </svg>
-
-        {/* Floating Sector Text Labels */}
+        {/* 3 Real Hardware Sectors: LEFT, FRONT, RIGHT */}
         {SECTORS.map((sec) => {
-          const isActive = currentDirection === sec.key;
+          const isActive = sector === sec.key;
+          let fillColor = 'rgba(255, 255, 255, 0.03)';
+          let strokeColor = 'rgba(0, 240, 255, 0.16)';
+
+          if (isActive) {
+            if (isAlertActive) {
+              fillColor = 'rgba(255, 51, 75, 0.38)';
+              strokeColor = '#ff334b';
+            } else {
+              fillColor = 'rgba(0, 240, 255, 0.24)';
+              strokeColor = '#00f0ff';
+            }
+          }
+
           return (
-            <div
-              key={sec.key}
-              onClick={() => onSelectDirection && onSelectDirection(sec.key)}
-              style={{
-                position: 'absolute',
-                left: `${sec.x}px`,
-                top: `${sec.y}px`,
-                transform: 'translate(-50%, -50%)',
-                fontSize: '0.62rem',
-                fontWeight: 700,
-                letterSpacing: '0.04em',
-                fontFamily: 'var(--font-mono)',
-                color: isActive
-                  ? isAlertActive
-                    ? '#ff4d64'
-                    : isUncertain
-                    ? '#fbbf24'
-                    : '#00f0ff'
-                  : 'var(--text-subtle)',
-                pointerEvents: 'none',
-                textShadow: isActive ? '0 0 8px currentColor' : 'none',
-              }}
-            >
-              {sec.label}
-            </div>
+            <g key={sec.key}>
+              <path
+                d={sec.arcPath}
+                fill={fillColor}
+                stroke={strokeColor}
+                strokeWidth={isActive ? 2.5 : 1}
+                className={isActive && isAlertActive ? 'radar-sector-active' : ''}
+                style={{ transition: 'all 0.25s ease' }}
+              />
+              <text
+                x={sec.labelX}
+                y={sec.labelY}
+                textAnchor="middle"
+                dominantBaseline="middle"
+                style={{
+                  fontSize: '12px',
+                  fontWeight: 800,
+                  letterSpacing: '0.08em',
+                  fontFamily: 'var(--font-mono)',
+                  fill: isActive ? (isAlertActive ? '#ffffff' : '#00f0ff') : 'rgba(255,255,255,0.45)',
+                  transition: 'fill 0.25s ease',
+                }}
+              >
+                {sec.label}
+              </text>
+            </g>
           );
         })}
-      </div>
+
+        {/* ESP32-S3 2-Mic Array Bar at Center Base */}
+        <rect
+          x="118"
+          y="164"
+          width="84"
+          height="22"
+          rx="6"
+          fill="#161b22"
+          stroke={isAlertActive ? '#ff334b' : '#00f0ff'}
+          strokeWidth="1.8"
+        />
+        <circle cx="130" cy="175" r="4" fill={sector === 'left' && isAlertActive ? '#ff334b' : '#00f0ff'} />
+        <circle cx="190" cy="175" r="4" fill={sector === 'right' && isAlertActive ? '#ff334b' : '#00f0ff'} />
+        <text
+          x="160"
+          y="175"
+          textAnchor="middle"
+          dominantBaseline="middle"
+          style={{
+            fontSize: '8.5px',
+            fontWeight: 700,
+            fontFamily: 'var(--font-mono)',
+            fill: '#cbd5e1',
+          }}
+        >
+          2-MIC
+        </text>
+        <text
+          x="160"
+          y="200"
+          textAnchor="middle"
+          style={{
+            fontSize: '9.5px',
+            fontFamily: 'var(--font-mono)',
+            fill: 'rgba(148, 163, 184, 0.75)',
+          }}
+        >
+          180° FRONT ARC (GPIO 4 LEFT · GPIO 5 RIGHT)
+        </text>
+      </svg>
 
       {/* Direction Telemetry Badge */}
-      <div style={{ marginTop: '14px', textAlign: 'center' }}>
+      <div style={{ marginTop: '12px', textAlign: 'center' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
-          {currentDirection === 'unknown' ? (
-            <span className="badge badge-uncertain">
-              <HelpCircle size={13} /> DIRECTION: UNKNOWN (NO ARRAY)
+          {sector === 'unknown' ? (
+            <span className="badge badge-sim">
+              <HelpCircle size={13} /> DIRECTION: STANDBY
             </span>
           ) : (
-            <span
-              className={`badge ${
-                isAlertActive ? 'badge-alert' : isUncertain ? 'badge-uncertain' : 'badge-sim'
-              }`}
-            >
+            <span className={`badge ${isAlertActive ? 'badge-alert' : 'badge-sim'}`}>
               <Navigation size={13} style={{ transform: 'rotate(45deg)' }} />
-              SECTOR: {currentDirection.replace('_', ' ').toUpperCase()}
+              DIRECTION: {sector.toUpperCase()}
             </span>
           )}
         </div>
@@ -219,18 +204,15 @@ export const RadarHUD: React.FC<RadarHUDProps> = ({
             color: 'var(--text-muted)',
           }}
         >
-          {directionConfidence !== null && currentDirection !== 'unknown' ? (
+          {directionConfidence !== null && sector !== 'unknown' ? (
             <>
-              Direction Confidence:{' '}
+              ESP32-S3 L/R Match:{' '}
               <strong style={{ color: 'var(--text-main)' }}>
                 {(directionConfidence * 100).toFixed(0)}%
-              </strong>{' '}
-              (uncalibrated)
+              </strong>
             </>
           ) : (
-            <span style={{ color: 'var(--warn-amber)' }}>
-              Direction unlocalized — multichannel array pending hardware integration
-            </span>
+            <span>Play a horn near the Left, Middle, or Right red mic</span>
           )}
         </div>
       </div>
