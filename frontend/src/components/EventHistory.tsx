@@ -124,6 +124,11 @@ export const EventHistory: React.FC<EventHistoryProps> = ({ events, onSelectEven
                     </div>
                     <div style={{ fontSize: '0.68rem', fontFamily: 'var(--font-mono)', color: 'var(--text-subtle)' }}>
                       ID: {ev.event_id} • Score: {(ev.confidence * 100).toFixed(0)}%
+                      {ev.proximity && ev.proximity !== 'unknown'
+                        ? ` • Proximity: ${ev.proximity.toUpperCase()}${
+                            typeof ev.db_fs === 'number' ? ` (${ev.db_fs.toFixed(0)} dBFS)` : ''
+                          }`
+                        : ''}
                     </div>
                   </div>
                 </div>

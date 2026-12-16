@@ -14,6 +14,7 @@ export type Direction =
 export type EventSource = 'simulation' | 'audio_replay' | 'live_audio' | 'hardware';
 
 export type AlertState = 'active' | 'cleared' | 'uncertain';
+export type Proximity = 'near' | 'medium' | 'far' | 'unknown';
 
 export interface AcousticEvent {
   event_id: string;
@@ -24,6 +25,8 @@ export interface AcousticEvent {
   direction_confidence: number | null;
   source: EventSource;
   alert_state: AlertState;
+  proximity?: Proximity;
+  db_fs?: number | null;
 }
 
 export interface SystemStatus {

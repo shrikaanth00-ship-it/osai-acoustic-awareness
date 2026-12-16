@@ -16,6 +16,7 @@ Direction = Literal[
 ]
 EventSource = Literal["simulation", "audio_replay", "live_audio", "hardware"]
 AlertState = Literal["active", "cleared", "uncertain"]
+Proximity = Literal["near", "medium", "far", "unknown"]
 
 
 class AcousticEvent(BaseModel):
@@ -51,6 +52,14 @@ class AcousticEvent(BaseModel):
         default="active",
         description="Current alert state (active, cleared, uncertain)",
     )
+    proximity: Proximity = Field(
+        default="unknown",
+        description="Approximate loudness-based proximity tier (near, medium, far, unknown); not exact meters",
+    )
+    db_fs: Optional[float] = Field(
+        default=None,
+        description="Pre-normalization signal level in dBFS",
+    )
 
     @field_validator("direction_confidence")
     @classmethod
@@ -66,6 +75,8 @@ class EventCreateRequest(BaseModel):
     direction_confidence: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     source: EventSource = "simulation"
     alert_state: AlertState = "active"
+    proximity: Proximity = "unknown"
+    db_fs: Optional[float] = None
 
 
 class SystemStatus(BaseModel):

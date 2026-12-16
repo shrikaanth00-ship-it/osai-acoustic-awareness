@@ -139,6 +139,11 @@ async def websocket_audio_stream(
                     mono_pcm = np.clip(mono_f32 * 32767.0, -32768, 32767).astype("<i2").tobytes()
                 else:
                     mono_pcm = window
+                    mono_f32 = (
+                        np.frombuffer(window, dtype="<i2").astype(np.float32) / 32768.0
+                    )
+                    raw_rms = float(np.sqrt(np.mean(np.square(mono_f32))))
+                    proximity, db_fs = estimate_proximity(raw_rms)
                     hw_dir, hw_conf = event_manager.get_fresh_hardware_direction(max_age_s=1.5)
                     if hw_dir != "unknown":
                         direction = hw_dir
@@ -150,6 +155,8 @@ async def websocket_audio_stream(
                     source="hardware",
                     direction=direction,
                     direction_confidence=direction_confidence,
+                    proximity=proximity or "unknown",
+                    db_fs=db_fs,
                     broadcast_non_horn=broadcast_all,
                     debug=debug,
                     debug_label=debug_label,

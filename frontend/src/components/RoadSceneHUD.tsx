@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import type { AcousticEvent, Direction } from '../types';
+import type { AcousticEvent, Direction, Proximity } from '../types';
 import { Vibrate } from 'lucide-react';
 
 interface RoadSceneHUDProps {
@@ -105,6 +105,16 @@ function mapDirectionToScene(dir: Direction): HardwareScene {
   return 'horn_unknown';
 }
 
+const PROXIMITY_META: Record<
+  Proximity,
+  { label: string; color: string; sideY: number; frontY: number }
+> = {
+  near: { label: 'NEAR', color: '#ff4d64', sideY: 330, frontY: 255 },
+  medium: { label: 'MEDIUM', color: '#f59e0b', sideY: 245, frontY: 180 },
+  far: { label: 'FAR', color: '#38bdf8', sideY: 155, frontY: 115 },
+  unknown: { label: '—', color: '#94a3b8', sideY: 260, frontY: 175 },
+};
+
 export const RoadSceneHUD: React.FC<RoadSceneHUDProps> = ({
   currentEvent,
   isBackendConnected = true,
@@ -112,6 +122,8 @@ export const RoadSceneHUD: React.FC<RoadSceneHUDProps> = ({
 }) => {
   const [activeScene, setActiveScene] = useState<HardwareScene>('quiet');
   const [lastConfidence, setLastConfidence] = useState<number | null>(null);
+  const [lastProximity, setLastProximity] = useState<Proximity>('unknown');
+  const [lastDbFs, setLastDbFs] = useState<number | null>(null);
   const [historyItems, setHistoryItems] = useState<{ label: string; time: number }[]>([]);
   const clearTimerRef = useRef<number | null>(null);
 
@@ -121,10 +133,14 @@ export const RoadSceneHUD: React.FC<RoadSceneHUDProps> = ({
 
     if (currentEvent.sound_class === 'horn' && currentEvent.alert_state === 'active') {
       const nextScene = mapDirectionToScene(currentEvent.direction);
+      const nextProx: Proximity = currentEvent.proximity ?? 'unknown';
       setActiveScene(nextScene);
       setLastConfidence(currentEvent.confidence);
+      setLastProximity(nextProx);
+      setLastDbFs(typeof currentEvent.db_fs === 'number' ? currentEvent.db_fs : null);
+      const proxTag = nextProx !== 'unknown' ? ` · ${PROXIMITY_META[nextProx].label}` : '';
       setHistoryItems((prev) => [
-        { label: SCENES[nextScene].statusBadge, time: Date.now() },
+        { label: `${SCENES[nextScene].statusBadge}${proxTag}`, time: Date.now() },
         ...prev.slice(0, 2),
       ]);
 
@@ -132,10 +148,14 @@ export const RoadSceneHUD: React.FC<RoadSceneHUDProps> = ({
       clearTimerRef.current = window.setTimeout(() => {
         setActiveScene('quiet');
         setLastConfidence(null);
+        setLastProximity('unknown');
+        setLastDbFs(null);
       }, 3500);
     } else {
       setActiveScene('quiet');
       setLastConfidence(null);
+      setLastProximity('unknown');
+      setLastDbFs(null);
     }
 
     return () => {
@@ -144,6 +164,13 @@ export const RoadSceneHUD: React.FC<RoadSceneHUDProps> = ({
   }, [currentEvent]);
 
   const sc = SCENES[activeScene];
+  const proxMeta = PROXIMITY_META[lastProximity];
+  const dynamicCarY =
+    sc.carY === null
+      ? null
+      : activeScene === 'horn_front'
+      ? proxMeta.frontY
+      : proxMeta.sideY;
 
   const formatAgo = (timestamp: number) => {
     const s = Math.floor((Date.now() - timestamp) / 1000);
@@ -227,21 +254,49 @@ export const RoadSceneHUD: React.FC<RoadSceneHUDProps> = ({
           </p>
         </div>
 
-        {/* Right Info Pill */}
-        <div
-          style={{
-            padding: '10px 18px',
-            borderRadius: '12px',
-            background: 'rgba(255, 255, 255, 0.05)',
-            border: '1px solid rgba(255, 255, 255, 0.1)',
-            textAlign: 'right',
-          }}
-        >
-          <div style={{ fontSize: '0.68rem', color: 'var(--text-subtle)', fontFamily: 'var(--font-mono)' }}>
-            2-MIC DIRECTION (L / F / R)
+        {/* Right Info Pills (Direction + Loudness-Based Proximity) */}
+        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          <div
+            style={{
+              padding: '10px 16px',
+              borderRadius: '12px',
+              background: 'rgba(255, 255, 255, 0.05)',
+              border: '1px solid rgba(255, 255, 255, 0.1)',
+              textAlign: 'right',
+            }}
+          >
+            <div style={{ fontSize: '0.66rem', color: 'var(--text-subtle)', fontFamily: 'var(--font-mono)' }}>
+              2-MIC DIRECTION (L / F / R)
+            </div>
+            <div style={{ fontSize: '1.05rem', fontWeight: 800, color: sc.badgeColor, marginTop: 2 }}>
+              {sc.chipSub}
+            </div>
           </div>
-          <div style={{ fontSize: '1.05rem', fontWeight: 800, color: sc.badgeColor, marginTop: 2 }}>
-            {sc.chipSub}
+
+          <div
+            style={{
+              padding: '10px 16px',
+              borderRadius: '12px',
+              background: lastProximity !== 'unknown' ? `${proxMeta.color}16` : 'rgba(255, 255, 255, 0.05)',
+              border:
+                lastProximity !== 'unknown'
+                  ? `1px solid ${proxMeta.color}55`
+                  : '1px solid rgba(255, 255, 255, 0.1)',
+              textAlign: 'right',
+              minWidth: '150px',
+            }}
+          >
+            <div style={{ fontSize: '0.66rem', color: 'var(--text-subtle)', fontFamily: 'var(--font-mono)' }}>
+              EST. PROXIMITY (SPL)
+            </div>
+            <div style={{ fontSize: '1.05rem', fontWeight: 800, color: proxMeta.color, marginTop: 2 }}>
+              {proxMeta.label}
+              {lastDbFs !== null && (
+                <span style={{ fontSize: '0.72rem', fontWeight: 600, marginLeft: 6, opacity: 0.85, fontFamily: 'var(--font-mono)' }}>
+                  {lastDbFs.toFixed(0)} dBFS
+                </span>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -349,10 +404,10 @@ export const RoadSceneHUD: React.FC<RoadSceneHUDProps> = ({
             <path d="M 580 400 L 550 315 L 610 315 Z" fill="rgba(255,255,255,0.08)" />
           </g>
 
-          {/* DETECTED HONKING CAR (Strictly LEFT, FRONT, or RIGHT — never behind!) */}
-          {sc.carX !== null && sc.carY !== null && (
+          {/* DETECTED HONKING CAR (Strictly LEFT, FRONT, or RIGHT — Y shifts with loudness proximity) */}
+          {sc.carX !== null && dynamicCarY !== null && (
             <g
-              transform={`translate(${sc.carX}, ${sc.carY})`}
+              transform={`translate(${sc.carX}, ${dynamicCarY})`}
               style={{
                 transition: 'transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1)',
                 pointerEvents: 'none',
@@ -387,6 +442,7 @@ export const RoadSceneHUD: React.FC<RoadSceneHUDProps> = ({
               </text>
               <text x="18" y="60" fontSize="15" fontWeight="700" fill="#e11d48" fontFamily="var(--font-mono)">
                 {sc.chipSub}
+                {lastProximity !== 'unknown' ? ` · ${proxMeta.label}` : ''}
               </text>
             </g>
           )}

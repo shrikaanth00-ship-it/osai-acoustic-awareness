@@ -14,6 +14,7 @@ from backend.app.schemas.event import (
     SoundClass,
     Direction,
     AlertState,
+    Proximity,
 )
 from backend.app.audio.classifier import (
     BaseClassifier,
@@ -136,6 +137,8 @@ class EventManager:
             direction_confidence=req.direction_confidence,
             source=req.source,
             alert_state=req.alert_state,
+            proximity=req.proximity,
+            db_fs=req.db_fs,
         )
         return await self.record_event(event)
 
@@ -241,6 +244,8 @@ class EventManager:
         source: EventSource = "audio_replay",
         direction: Direction = "unknown",
         direction_confidence: Optional[float] = None,
+        proximity: Proximity = "unknown",
+        db_fs: Optional[float] = None,
         broadcast_non_horn: bool = True,
         debug: Optional[bool] = None,
         debug_label: Optional[str] = None,
@@ -285,6 +290,8 @@ class EventManager:
                 direction_confidence=direction_confidence,
                 source=source,
                 alert_state=alert_state,
+                proximity=proximity,
+                db_fs=db_fs,
             )
             event = await self.create_event(req)
 
