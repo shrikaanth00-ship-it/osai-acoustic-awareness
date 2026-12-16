@@ -36,6 +36,7 @@ export interface SystemStatus {
   localization_method: string;
   active_websocket_connections: number;
   total_events_processed: number;
+  hardware_connected?: boolean;
   timestamp: string;
 }
 

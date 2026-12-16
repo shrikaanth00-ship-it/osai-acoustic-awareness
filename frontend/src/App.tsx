@@ -12,15 +12,18 @@ export const App: React.FC = () => {
   const [events, setEvents] = useState<AcousticEvent[]>([]);
   const [systemStatus, setSystemStatus] = useState<SystemStatus | null>(null);
   const [isBackendConnected, setIsBackendConnected] = useState<boolean>(false);
+  const [isHardwareConnected, setIsHardwareConnected] = useState<boolean>(false);
 
   useEffect(() => {
     fetchSystemStatus()
       .then((status) => {
         setSystemStatus(status);
         setIsBackendConnected(true);
+        setIsHardwareConnected(Boolean(status.hardware_connected));
       })
       .catch(() => {
         setIsBackendConnected(false);
+        setIsHardwareConnected(false);
       });
 
     fetchEvents()
@@ -36,15 +39,21 @@ export const App: React.FC = () => {
 
     const unsubStatus = wsClient.onStatusChange((connected) => {
       setIsBackendConnected(connected);
+      if (!connected) setIsHardwareConnected(false);
     });
 
     const unsubMsg = wsClient.onMessage((msg) => {
       if (msg.type === 'SNAPSHOT') {
-        if (msg.status) setSystemStatus(msg.status);
+        if (msg.status) {
+          setSystemStatus(msg.status);
+          setIsHardwareConnected(Boolean(msg.status.hardware_connected));
+        }
         if (msg.recent_events && msg.recent_events.length > 0) {
           setEvents(msg.recent_events);
           setCurrentEvent(msg.recent_events[msg.recent_events.length - 1]);
         }
+      } else if (msg.type === 'HARDWARE_STATUS') {
+        setIsHardwareConnected(Boolean(msg.hardware_connected));
       } else if (msg.type === 'EVENT' && msg.event) {
         const ev = msg.event;
         setCurrentEvent(ev);
@@ -128,10 +137,16 @@ export const App: React.FC = () => {
             gap: '8px',
             padding: '6px 14px',
             borderRadius: '9999px',
-            background: isBackendConnected ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.15)',
-            border: isBackendConnected
-              ? '1px solid rgba(16, 185, 129, 0.3)'
-              : '1px solid rgba(245, 158, 11, 0.3)',
+            background: !isBackendConnected
+              ? 'rgba(239, 68, 68, 0.15)'
+              : isHardwareConnected
+              ? 'rgba(16, 185, 129, 0.14)'
+              : 'rgba(245, 158, 11, 0.16)',
+            border: !isBackendConnected
+              ? '1px solid rgba(239, 68, 68, 0.4)'
+              : isHardwareConnected
+              ? '1px solid rgba(16, 185, 129, 0.35)'
+              : '1px solid rgba(245, 158, 11, 0.4)',
           }}
         >
           <span
@@ -139,18 +154,30 @@ export const App: React.FC = () => {
               width: 8,
               height: 8,
               borderRadius: '50%',
-              background: isBackendConnected ? '#10b981' : '#f59e0b',
-              boxShadow: isBackendConnected ? '0 0 8px #10b981' : '0 0 8px #f59e0b',
+              background: !isBackendConnected ? '#ef4444' : isHardwareConnected ? '#10b981' : '#f59e0b',
+              boxShadow: !isBackendConnected
+                ? '0 0 8px #ef4444'
+                : isHardwareConnected
+                ? '0 0 8px #10b981'
+                : '0 0 8px #f59e0b',
             }}
           />
-          <span style={{ fontSize: '0.72rem', fontFamily: 'var(--font-mono)', fontWeight: 600 }}>
-            {isBackendConnected ? 'LIVE BACKEND CONNECTED' : 'BACKEND OFFLINE'}
+          <span style={{ fontSize: '0.72rem', fontFamily: 'var(--font-mono)', fontWeight: 700 }}>
+            {!isBackendConnected
+              ? 'BACKEND OFFLINE'
+              : isHardwareConnected
+              ? 'ESP32-S3 CONNECTED'
+              : 'ESP32-S3 DISCONNECTED'}
           </span>
         </div>
       </header>
 
       {/* Animated Road Scene HUD (Anchored to Real Left / Front / Right Car Horns Only) */}
-      <RoadSceneHUD currentEvent={currentEvent} isBackendConnected={isBackendConnected} />
+      <RoadSceneHUD
+        currentEvent={currentEvent}
+        isBackendConnected={isBackendConnected}
+        isHardwareConnected={isHardwareConnected}
+      />
 
       {/* Live AI Audio Panel (Browser Mic + WAV Clip Tester) */}
       <LiveAudioPanel

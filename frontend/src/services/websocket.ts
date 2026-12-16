@@ -1,10 +1,11 @@
 import type { AcousticEvent, SystemStatus } from '../types';
 
 type MessageHandler = (data: {
-  type: 'EVENT' | 'SNAPSHOT';
+  type: 'EVENT' | 'SNAPSHOT' | 'HARDWARE_STATUS';
   event?: AcousticEvent;
   status?: SystemStatus;
   recent_events?: AcousticEvent[];
+  hardware_connected?: boolean;
 }) => void;
 
 type StatusChangeHandler = (connected: boolean) => void;

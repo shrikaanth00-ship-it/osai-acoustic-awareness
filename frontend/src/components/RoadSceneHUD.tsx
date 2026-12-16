@@ -5,6 +5,7 @@ import { Vibrate } from 'lucide-react';
 interface RoadSceneHUDProps {
   currentEvent: AcousticEvent | null;
   isBackendConnected?: boolean;
+  isHardwareConnected?: boolean;
 }
 
 type HardwareScene = 'quiet' | 'horn_left' | 'horn_front' | 'horn_right' | 'horn_unknown';
@@ -107,6 +108,7 @@ function mapDirectionToScene(dir: Direction): HardwareScene {
 export const RoadSceneHUD: React.FC<RoadSceneHUDProps> = ({
   currentEvent,
   isBackendConnected = true,
+  isHardwareConnected = false,
 }) => {
   const [activeScene, setActiveScene] = useState<HardwareScene>('quiet');
   const [lastConfidence, setLastConfidence] = useState<number | null>(null);
@@ -186,13 +188,17 @@ export const RoadSceneHUD: React.FC<RoadSceneHUDProps> = ({
             >
               {sc.statusBadge}
             </span>
-            {sc.isHorn && (
+            {sc.isHorn && isHardwareConnected && (
               <span className="badge badge-alert" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                 <Vibrate size={12} /> HAPTIC BUZZING (GPIO 17)
               </span>
             )}
             <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
-              {isBackendConnected ? 'Live Hardware Stream' : 'Backend Offline'}
+              {!isBackendConnected
+                ? 'Backend Offline'
+                : isHardwareConnected
+                ? 'ESP32-S3 Live Hardware'
+                : 'ESP32-S3 Disconnected (Laptop Mic Only)'}
               {lastConfidence !== null ? ` • AI Score ${(lastConfidence * 100).toFixed(0)}%` : ''}
             </span>
           </div>

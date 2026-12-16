@@ -49,6 +49,22 @@ class EventManager:
         self._total_events_processed: int = 0
         self._lock = asyncio.Lock()
         self._hw_direction: Optional[tuple[Direction, float, float]] = None
+        self._hardware_connected: bool = False
+
+    async def set_hardware_connected(self, connected: bool) -> None:
+        """Update ESP32-S3 USB bridge connection state and broadcast immediately to HUD clients."""
+        self._hardware_connected = connected
+        if not connected:
+            self._hw_direction = None
+        payload = json.dumps({"type": "HARDWARE_STATUS", "hardware_connected": connected})
+        disconnected: Set[WebSocket] = set()
+        for connection in list(self._active_connections):
+            try:
+                await connection.send_text(payload)
+            except Exception:
+                disconnected.add(connection)
+        for dc in disconnected:
+            self._active_connections.discard(dc)
 
     def update_hardware_direction(self, direction: Direction, confidence: float) -> None:
         """Store the latest Left/Center/Right direction estimate from ESP32-S3 mics."""
@@ -139,6 +155,7 @@ class EventManager:
             localization_method=self.localization.method_name,
             active_websocket_connections=len(self._active_connections),
             total_events_processed=self._total_events_processed,
+            hardware_connected=self._hardware_connected,
         )
 
     async def trigger_simulation_preset(self, preset: str) -> AcousticEvent:

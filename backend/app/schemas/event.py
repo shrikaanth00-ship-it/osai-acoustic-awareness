@@ -78,4 +78,5 @@ class SystemStatus(BaseModel):
     localization_method: str
     active_websocket_connections: int
     total_events_processed: int
+    hardware_connected: bool = False
     timestamp: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())

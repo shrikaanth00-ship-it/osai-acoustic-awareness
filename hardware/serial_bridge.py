@@ -168,6 +168,7 @@ async def run_haptics_listener(
     baud: int,
     events_ws_url: str,
     direction_api_url: str,
+    hardware_ws_url: str,
     duration_ms: int = 450,
     cooldown_s: float = 0.6,
     right_gain: float = 2.15,
@@ -188,7 +189,7 @@ async def run_haptics_listener(
 
     print(f"Connecting to OSAI events stream: {events_ws_url}")
     try:
-        async with websockets.connect(events_ws_url) as ws:
+        async with websockets.connect(events_ws_url) as ws, websockets.connect(hardware_ws_url) as hw_ws:
             print(
                 "Hybrid Mode LIVE!\n"
                 "  • Laptop Mic (HUD http://127.0.0.1:5173) -> YAMNet AI horn detection\n"
@@ -200,10 +201,17 @@ async def run_haptics_listener(
             async def track_esp32_direction():
                 nonlocal noise_l, noise_r, latest_l, latest_r, latest_dir, latest_conf
                 last_post = 0.0
+                last_rx = time.monotonic()
                 while True:
-                    payload = await asyncio.to_thread(read_next_packet, ser, rx_buf)
+                    try:
+                        payload = await asyncio.to_thread(read_next_packet, ser, rx_buf)
+                    except (serial.SerialException, OSError) as exc:
+                        print(f"\nESP32-S3 USB disconnected ({exc})!")
+                        raise RuntimeError("ESP32_DISCONNECTED") from exc
+
                     now = time.monotonic()
                     if payload:
+                        last_rx = now
                         samples = np.frombuffer(payload, dtype="<i2").astype(np.float32)
                         left_rms = float(np.sqrt(np.mean(np.square(samples[0::2]))))
                         right_rms = float(np.sqrt(np.mean(np.square(samples[1::2]))))
@@ -216,6 +224,9 @@ async def run_haptics_listener(
                         while history and (now - history[0][0]) > 1.2:
                             history.popleft()
                     else:
+                        if (now - last_rx) > 1.5:
+                            print("\nESP32-S3 USB stream lost (no data for 1.5s)!")
+                            raise RuntimeError("ESP32_DISCONNECTED")
                         await asyncio.sleep(0.005)
 
                     if now - last_post >= 0.15 and history:
@@ -272,20 +283,34 @@ async def run_haptics_listener(
                     conf = float(evt.get("confidence", 0.0))
                     direction = evt.get("direction", "unknown")
                     cmd = f"H:255,255,{duration_ms}\n"
-                    ser.write(cmd.encode("ascii"))
-                    ser.flush()
+                    try:
+                        ser.write(cmd.encode("ascii"))
+                        ser.flush()
+                    except (serial.SerialException, OSError) as exc:
+                        print(f"\nESP32-S3 USB write failed ({exc})!")
+                        raise RuntimeError("ESP32_DISCONNECTED") from exc
                     print(
                         f"[BUZZ!] {cls.upper()} (conf={conf:.2f}, dir={direction.upper():7s}, "
                         f"L={latest_l:6.0f}, R={latest_r:6.0f}) -> sent {cmd.strip()}"
                     )
 
             dir_task = asyncio.create_task(track_esp32_direction())
-            try:
-                await listen_events()
-            finally:
-                dir_task.cancel()
+            evt_task = asyncio.create_task(listen_events())
+            done, pending = await asyncio.wait(
+                [dir_task, evt_task], return_when=asyncio.FIRST_COMPLETED
+            )
+            for p in pending:
+                p.cancel()
+            for d in done:
+                exc = d.exception()
+                if exc and str(exc) != "ESP32_DISCONNECTED":
+                    raise exc
+            await hw_ws.close()
     finally:
-        ser.close()
+        try:
+            ser.close()
+        except Exception:
+            pass
 
 
 def main():
@@ -312,9 +337,19 @@ def main():
 
     if args.hybrid:
         events_ws_url = f"ws://{args.host}:{args.backend_port}/ws/events"
+        hardware_ws_url = f"ws://{args.host}:{args.backend_port}/ws/hardware"
         direction_api_url = f"http://{args.host}:{args.backend_port}/api/hardware/direction"
         try:
-            asyncio.run(run_haptics_listener(port, args.baud, events_ws_url, direction_api_url, right_gain=args.right_gain))
+            asyncio.run(
+                run_haptics_listener(
+                    port,
+                    args.baud,
+                    events_ws_url,
+                    direction_api_url,
+                    hardware_ws_url,
+                    right_gain=args.right_gain,
+                )
+            )
         except KeyboardInterrupt:
             print("\nStopped hybrid bridge.")
         return

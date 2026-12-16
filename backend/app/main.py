@@ -50,6 +50,24 @@ async def websocket_events_endpoint(websocket: WebSocket):
         event_manager.disconnect_client(websocket)
 
 
+@app.websocket("/ws/hardware")
+async def websocket_hardware_presence(websocket: WebSocket):
+    """
+    Persistent presence channel held open by hardware/serial_bridge.py while
+    the ESP32-S3 is actively connected over USB. Closing immediately notifies
+    all HUD clients that the ESP32-S3 disconnected.
+    """
+    await websocket.accept()
+    await event_manager.set_hardware_connected(True)
+    try:
+        while True:
+            await websocket.receive_text()
+    except (WebSocketDisconnect, Exception):
+        pass
+    finally:
+        await event_manager.set_hardware_connected(False)
+
+
 @app.websocket("/ws/audio")
 async def websocket_audio_stream(
     websocket: WebSocket,
