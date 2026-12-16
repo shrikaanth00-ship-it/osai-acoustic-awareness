@@ -142,8 +142,17 @@ async def websocket_audio_stream(
                     mono_f32 = (
                         np.frombuffer(window, dtype="<i2").astype(np.float32) / 32768.0
                     )
-                    raw_rms = float(np.sqrt(np.mean(np.square(mono_f32))))
-                    proximity, db_fs = estimate_proximity(raw_rms)
+                    # Use peak 100 ms sub-frame RMS so short honks aren't diluted by quiet padding
+                    frame_len = max(1, sample_rate // 10)
+                    usable = (len(mono_f32) // frame_len) * frame_len
+                    if usable >= frame_len:
+                        frames = mono_f32[:usable].reshape(-1, frame_len)
+                        peak_frame_rms = float(np.max(np.sqrt(np.mean(np.square(frames), axis=1))))
+                    else:
+                        peak_frame_rms = float(np.sqrt(np.mean(np.square(mono_f32))))
+                    proximity, db_fs = estimate_proximity(
+                        peak_frame_rms, near_rms=0.045, medium_rms=0.022
+                    )
                     hw_dir, hw_conf = event_manager.get_fresh_hardware_direction(max_age_s=1.5)
                     if hw_dir != "unknown":
                         direction = hw_dir

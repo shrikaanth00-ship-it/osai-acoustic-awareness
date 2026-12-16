@@ -191,15 +191,19 @@ class StereoGCCPHATLocalization(BaseLocalization):
         return direction, confidence
 
 
-def estimate_proximity(raw_rms: float) -> Tuple[str, float]:
+def estimate_proximity(
+    raw_rms: float,
+    near_rms: float = 0.08,
+    medium_rms: float = 0.02,
+) -> Tuple[str, float]:
     """
     Estimates approximate proximity tier ('near', 'medium', 'far') from raw
     pre-normalization RMS level. Explicitly SPL-based (not exact meters).
     """
     db_fs = 20.0 * math.log10(max(raw_rms, 1e-6))
-    if raw_rms >= 0.08:
+    if raw_rms >= near_rms:
         return "near", round(db_fs, 1)
-    if raw_rms >= 0.02:
+    if raw_rms >= medium_rms:
         return "medium", round(db_fs, 1)
     return "far", round(db_fs, 1)
 
