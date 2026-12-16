@@ -2,11 +2,10 @@ import React, { useState, useEffect } from 'react';
 import type { AcousticEvent, SystemStatus } from './types';
 import { wsClient } from './services/websocket';
 import { fetchSystemStatus, fetchEvents } from './services/api';
-import { RadarHUD } from './components/RadarHUD';
-import { ActiveAlertCard } from './components/ActiveAlertCard';
+import { RoadSceneHUD } from './components/RoadSceneHUD';
 import { EventHistory } from './components/EventHistory';
 import { LiveAudioPanel } from './components/LiveAudioPanel';
-import { Radio, Shield, Vibrate } from 'lucide-react';
+import { Radio, Vibrate } from 'lucide-react';
 
 export const App: React.FC = () => {
   const [currentEvent, setCurrentEvent] = useState<AcousticEvent | null>(null);
@@ -30,7 +29,7 @@ export const App: React.FC = () => {
         if (evts.length > 0) setCurrentEvent(evts[0]);
       })
       .catch(() => {
-        // Keep clean empty state when backend is offline
+        // Clean empty state when backend is offline
       });
 
     wsClient.connect();
@@ -63,7 +62,7 @@ export const App: React.FC = () => {
   return (
     <div
       style={{
-        maxWidth: '1240px',
+        maxWidth: '1160px',
         margin: '0 auto',
         padding: '24px 20px',
         minHeight: '100vh',
@@ -150,46 +149,8 @@ export const App: React.FC = () => {
         </div>
       </header>
 
-      {/* Main Hardware-Anchored HUD: 180° L/F/R Radar + Active Alert Card */}
-      <main
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))',
-          gap: '20px',
-          alignItems: 'stretch',
-        }}
-      >
-        <section
-          className="glass-panel"
-          style={{ padding: '24px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}
-        >
-          <div
-            style={{
-              width: '100%',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              marginBottom: '12px',
-            }}
-          >
-            <h2 style={{ fontSize: '1.05rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Shield size={18} color="var(--accent-cyan)" /> Directional Horn Radar
-            </h2>
-            <span className="badge badge-sim">LEFT · FRONT · RIGHT</span>
-          </div>
-
-          <RadarHUD
-            currentDirection={currentEvent?.direction ?? 'unknown'}
-            soundClass={currentEvent?.sound_class ?? 'unknown'}
-            alertState={currentEvent?.alert_state ?? 'cleared'}
-            directionConfidence={currentEvent?.direction_confidence ?? null}
-          />
-        </section>
-
-        <section style={{ display: 'flex', flexDirection: 'column' }}>
-          <ActiveAlertCard event={currentEvent} />
-        </section>
-      </main>
+      {/* Animated Road Scene HUD (Anchored to Real Left / Front / Right Car Horns Only) */}
+      <RoadSceneHUD currentEvent={currentEvent} isBackendConnected={isBackendConnected} />
 
       {/* Live AI Audio Panel (Browser Mic + WAV Clip Tester) */}
       <LiveAudioPanel
@@ -198,7 +159,7 @@ export const App: React.FC = () => {
         classifierModel={systemStatus?.classifier_model}
       />
 
-      {/* Event History */}
+      {/* Recent Event History */}
       <EventHistory events={events} onSelectEvent={(ev) => setCurrentEvent(ev)} />
 
       {/* Footer */}
