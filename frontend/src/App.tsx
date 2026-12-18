@@ -125,7 +125,7 @@ export const App: React.FC = () => {
               </span>
             </div>
             <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 2 }}>
-              Real-Time Car Horn Detection, Left / Front / Right Direction & ESP32-S3 Vibration Alert
+              Real-Time Car Horn Detection, Left / Rear / Right Direction & ESP32-S3 Vibration Alert
             </p>
           </div>
         </div>
@@ -203,7 +203,7 @@ export const App: React.FC = () => {
           borderTop: '1px solid rgba(255, 255, 255, 0.05)',
         }}
       >
-        OSAI Bench Prototype • YAMNet Horn Classifier (v2 Exp 2) • ESP32-S3 2-Mic L/F/R Direction & Haptic Motor • Not Road-Ready
+        OSAI Bench Prototype • YAMNet Horn Classifier (v2 Exp 2) • ESP32-S3 2-Mic L/Rear/R Direction & Haptic Motor • Not Road-Ready
       </footer>
     </div>
   );

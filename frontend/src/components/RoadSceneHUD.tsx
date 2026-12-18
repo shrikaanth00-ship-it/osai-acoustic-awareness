@@ -8,7 +8,7 @@ interface RoadSceneHUDProps {
   isHardwareConnected?: boolean;
 }
 
-type HardwareScene = 'quiet' | 'horn_left' | 'horn_front' | 'horn_right' | 'horn_unknown';
+type HardwareScene = 'quiet' | 'horn_left' | 'horn_rear' | 'horn_right' | 'horn_unknown';
 
 interface SceneConfig {
   key: HardwareScene;
@@ -54,18 +54,18 @@ const SCENES: Record<HardwareScene, SceneConfig> = {
     calloutY: 220,
     isHorn: true,
   },
-  horn_front: {
-    key: 'horn_front',
-    title: 'Car horn ahead',
+  horn_rear: {
+    key: 'horn_rear',
+    title: 'Car horn behind you',
     sub: 'Detected by YAMNet AI · Balanced on Left & Right mics · Haptic motor buzzing.',
     chipTop: 'Car horn',
-    chipSub: 'FRONT / CENTER',
-    statusBadge: 'HORN · FRONT',
+    chipSub: 'REAR / BEHIND',
+    statusBadge: 'HORN · REAR',
     badgeColor: '#ff4d64',
     carX: 550,
-    carY: 175,
+    carY: 495,
     calloutX: 835,
-    calloutY: 145,
+    calloutY: 425,
     isHorn: true,
   },
   horn_right: {
@@ -99,20 +99,20 @@ const SCENES: Record<HardwareScene, SceneConfig> = {
 };
 
 function mapDirectionToScene(dir: Direction): HardwareScene {
-  if (dir === 'left' || dir === 'front_left') return 'horn_left';
-  if (dir === 'right' || dir === 'front_right') return 'horn_right';
-  if (dir === 'front') return 'horn_front';
+  if (dir === 'left' || dir === 'front_left' || dir === 'rear_left') return 'horn_left';
+  if (dir === 'right' || dir === 'front_right' || dir === 'rear_right') return 'horn_right';
+  if (dir === 'rear' || dir === 'front') return 'horn_rear';
   return 'horn_unknown';
 }
 
 const PROXIMITY_META: Record<
   Proximity,
-  { label: string; color: string; sideY: number; frontY: number }
+  { label: string; color: string; sideY: number; rearY: number }
 > = {
-  near: { label: 'NEAR', color: '#ff4d64', sideY: 330, frontY: 255 },
-  medium: { label: 'MEDIUM', color: '#f59e0b', sideY: 245, frontY: 180 },
-  far: { label: 'FAR', color: '#38bdf8', sideY: 155, frontY: 115 },
-  unknown: { label: '—', color: '#94a3b8', sideY: 260, frontY: 175 },
+  near: { label: 'NEAR', color: '#ff4d64', sideY: 310, rearY: 435 },
+  medium: { label: 'MEDIUM', color: '#f59e0b', sideY: 390, rearY: 495 },
+  far: { label: 'FAR', color: '#38bdf8', sideY: 475, rearY: 555 },
+  unknown: { label: '—', color: '#94a3b8', sideY: 375, rearY: 495 },
 };
 
 export const RoadSceneHUD: React.FC<RoadSceneHUDProps> = ({
@@ -168,8 +168,8 @@ export const RoadSceneHUD: React.FC<RoadSceneHUDProps> = ({
   const dynamicCarY =
     sc.carY === null
       ? null
-      : activeScene === 'horn_front'
-      ? proxMeta.frontY
+      : activeScene === 'horn_rear'
+      ? proxMeta.rearY
       : proxMeta.sideY;
 
   const formatAgo = (timestamp: number) => {
@@ -266,7 +266,7 @@ export const RoadSceneHUD: React.FC<RoadSceneHUDProps> = ({
             }}
           >
             <div style={{ fontSize: '0.66rem', color: 'var(--text-subtle)', fontFamily: 'var(--font-mono)' }}>
-              2-MIC DIRECTION (L / F / R)
+              2-MIC DIRECTION (L / REAR / R)
             </div>
             <div style={{ fontSize: '1.05rem', fontWeight: 800, color: sc.badgeColor, marginTop: 2 }}>
               {sc.chipSub}
@@ -316,7 +316,7 @@ export const RoadSceneHUD: React.FC<RoadSceneHUDProps> = ({
           viewBox="0 0 1100 620"
           style={{ display: 'block', width: '100%', height: 'auto' }}
           role="img"
-          aria-label="Top-down 3-lane road showing your car and detected car horns from Left, Front, or Right."
+          aria-label="Top-down 3-lane road showing your car and detected car horns from Left, Rear, or Right."
         >
           <defs>
             <linearGradient id="roadAsphalt" x1="0%" y1="0%" x2="100%" y2="0%">
@@ -353,33 +353,33 @@ export const RoadSceneHUD: React.FC<RoadSceneHUDProps> = ({
             <line x1="650" y1="-88" x2="650" y2="620" />
           </g>
 
-          {/* Subtle Lane Labels at Top (LEFT / FRONT / RIGHT) */}
+          {/* Subtle Lane Labels (LEFT / REAR / RIGHT) */}
           <g fontFamily="var(--font-mono)" fontSize="14" fontWeight="700" textAnchor="middle">
-            <text x="350" y="38" fill={activeScene === 'horn_left' ? '#ff6b7a' : 'rgba(255,255,255,0.4)'}>
+            <text x="350" y="592" fill={activeScene === 'horn_left' ? '#ff6b7a' : 'rgba(255,255,255,0.45)'}>
               LEFT
             </text>
-            <text x="550" y="38" fill={activeScene === 'horn_front' ? '#ff6b7a' : 'rgba(255,255,255,0.4)'}>
-              FRONT
+            <text x="550" y="592" fill={activeScene === 'horn_rear' ? '#ff6b7a' : 'rgba(255,255,255,0.45)'}>
+              REAR
             </text>
-            <text x="750" y="38" fill={activeScene === 'horn_right' ? '#ff6b7a' : 'rgba(255,255,255,0.4)'}>
+            <text x="750" y="592" fill={activeScene === 'horn_right' ? '#ff6b7a' : 'rgba(255,255,255,0.45)'}>
               RIGHT
             </text>
           </g>
 
-          {/* YOUR CAR (Center Lane at x=515, y=400) */}
+          {/* YOUR CAR (Center Lane, forward at x=515, y=210 so Rear & Blind-Spot zones are clear behind you) */}
           <g>
             {/* Unlocalized horn ripple around YOUR car when direction is unknown */}
             {activeScene === 'horn_unknown' && (
-              <g transform="translate(550, 460)" style={{ pointerEvents: 'none' }}>
+              <g transform="translate(550, 276)" style={{ pointerEvents: 'none' }}>
                 <circle cx="0" cy="0" r="65" stroke="#f59e0b" strokeWidth="6" className="acoustic-ripple-circle ripple-1" />
                 <circle cx="0" cy="0" r="65" stroke="#f59e0b" strokeWidth="6" className="acoustic-ripple-circle ripple-2" />
                 <circle cx="0" cy="0" r="65" stroke="#f59e0b" strokeWidth="6" className="acoustic-ripple-circle ripple-3" />
               </g>
             )}
-            <rect x="510" y="397" width="80" height="140" rx="30" fill="rgba(0,0,0,0.25)" />
+            <rect x="510" y="207" width="80" height="140" rx="30" fill="rgba(0,0,0,0.25)" />
             <rect
               x="515"
-              y="400"
+              y="210"
               width="70"
               height="132"
               rx="28"
@@ -387,10 +387,10 @@ export const RoadSceneHUD: React.FC<RoadSceneHUDProps> = ({
               stroke={sc.isHorn ? sc.badgeColor : '#00f0ff'}
               strokeWidth="2.5"
             />
-            <rect x="528" y="430" width="44" height="40" rx="12" fill="#CFE3C0" />
+            <rect x="528" y="240" width="44" height="40" rx="12" fill="#CFE3C0" />
             <text
               x="550"
-              y="508"
+              y="318"
               fontSize="18"
               fontWeight="800"
               fill="#ffffff"
@@ -400,8 +400,8 @@ export const RoadSceneHUD: React.FC<RoadSceneHUDProps> = ({
               YOU
             </text>
             {/* Headlight Beams */}
-            <path d="M 520 400 L 490 315 L 550 315 Z" fill="rgba(255,255,255,0.08)" />
-            <path d="M 580 400 L 550 315 L 610 315 Z" fill="rgba(255,255,255,0.08)" />
+            <path d="M 520 210 L 490 125 L 550 125 Z" fill="rgba(255,255,255,0.08)" />
+            <path d="M 580 210 L 550 125 L 610 125 Z" fill="rgba(255,255,255,0.08)" />
           </g>
 
           {/* DETECTED HONKING CAR (Strictly LEFT, FRONT, or RIGHT — Y shifts with loudness proximity) */}
@@ -447,8 +447,8 @@ export const RoadSceneHUD: React.FC<RoadSceneHUDProps> = ({
             </g>
           )}
 
-          {/* BOTTOM RIGHT RECENT DETECTIONS */}
-          <g transform="translate(860, 540)">
+          {/* TOP RIGHT RECENT DETECTIONS */}
+          <g transform="translate(860, 48)">
             <rect x="-15" y="-20" width="235" height="75" rx="12" fill="rgba(255, 255, 255, 0.92)" stroke="rgba(0, 0, 0, 0.1)" />
             <text x="0" y="2" fontSize="13" fontWeight="700" fill="#3F4A3A" fontFamily="var(--font-mono)">
               RECENT HORNS:

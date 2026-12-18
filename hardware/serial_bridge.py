@@ -193,7 +193,7 @@ async def run_haptics_listener(
             print(
                 "Hybrid Mode LIVE!\n"
                 "  • Laptop Mic (HUD http://127.0.0.1:5173) -> YAMNet AI horn detection\n"
-                "  • ESP32-S3 Red Mics (GPIO 4 & 5)         -> Left / Front / Right direction\n"
+                "  • ESP32-S3 Red Mics (GPIO 4 & 5)         -> Left / Rear / Right direction\n"
                 "  • ESP32-S3 Motor (GPIO 17)               -> Instant physical vibration alert\n"
                 "(Ctrl+C to stop)"
             )
@@ -254,7 +254,7 @@ async def run_haptics_listener(
                                 inv = (snr_r + 0.05) / (snr_l + 0.05)
                                 cur_conf = min(0.95, 0.65 + 0.15 * min(inv - 1.35, 2.0))
                             else:
-                                cur_dir = "front"
+                                cur_dir = "rear"
                                 cur_conf = 0.78
 
                         if cur_dir != "unknown":
